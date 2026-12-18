@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "forbidden_path_globs": [
+    ".private/**",
+    ".remember/**",
+    ".scratch/**",
+    "config/*.local.json",
+    "**/__pycache__/**",
+    "**/*.pyc",
+    "**/.DS_Store"
+  ],
+  "scan_exclude_dirs": [
+    ".git",
+    ".private",
+    ".remember",
+    ".scratch",
+    "__pycache__"
+  ],
+  "required_gitignore_entries": [
+    ".private/",
+    "__pycache__/",
+    "*.pyc",
+    ".DS_Store"
+  ],
+  "jev_ai_allowed_globs": [
+    "README.md",
+    "docs/**",
+    "config/terms.json"
+  ],
+  "abs_path_patterns": [
+    "(?i)(?<![A-Za-z0-9_.-])[/]users(?:\\\\)?[/][^/\\s'\"`<>]+",
+    "(?i)(?<![A-Za-z0-9_.-])[/]home(?:\\\\)?[/][^/\\s'\"`<>]+",
+    "(?i)[A-Za-z]:[\\\\/]+users[\\\\/]+[^\\\\/\\s'\"`<>]+"
+  ],
+  "secret_patterns": [
+    "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----",
+    "A[KS]IA[0-9A-Z]{16}",
+    "AIza[A-Za-z0-9_-]{35}",
+    "ya29\\.[A-Za-z0-9_-]{20,}",
+    "hf_[A-Za-z0-9]{20,}",
+    "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}",
+    "\\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{12,})",
+    "(?i)\\bBearer\\s+[A-Za-z0-9_\\-./+=~:@!#$%^&*]{8,}",
+    "https?:(?:\\\\)?/(?:\\\\)?/[^/\\\\\\s:@\"'`]+:[^/\\\\\\s\"'`]+@[A-Za-z0-9.-]+",
+    "[\"']?(?<![A-Za-z0-9_.-])(?:(?i:(?:[A-Za-z0-9_.-]*[_.-])?(?:(?:api|secret|private|access|signing|encryption|master)[_.-]?key|password|passwd|passphrase|secret|(?:access|auth|refresh|bearer|api|id|session|csrf|github|gitlab|slack|discord|hf|huggingface|openai|anthropic|stripe|twilio|aws|gcp|azure|npm|pypi|docker|vercel|cloudflare|supabase|firebase|service|client|bot|oauth|jwt|pat|secret|admin|user|app|webhook)[_.-]?token))|[A-Za-z0-9_.-]*(?:(?:Api|Secret|Private|Access|Signing|Encryption|Master)Key|Password|Passwd|Passphrase|Secret|(?:Access|Auth|Refresh|Bearer|Api|Id|Session|Csrf|Github|Gitlab|Slack|Discord|Hf|Huggingface|Openai|Anthropic|Stripe|Twilio|Aws|Gcp|Azure|Npm|Pypi|Docker|Vercel|Cloudflare|Supabase|Firebase|Service|Client|Bot|Oauth|Jwt|Pat|Secret|Admin|User|App|Webhook)Token)|[A-Z][A-Z0-9_]*_TOKEN)[\"']?(?:\\s*:\\s*|[ \\t]*=(?!=)[ \\t]*)(?:\"\"\"[\\s\\S]*?\\S[\\s\\S]*?\"\"\"|'''[\\s\\S]*?\\S[\\s\\S]*?'''|\"(?!\\$(?:\\{[A-Za-z_][A-Za-z0-9_]*\\}|[A-Za-z_][A-Za-z0-9_]*)\")(?:\\\\.|[^\"\\\\\\r\\n])+\"|'(?:''|\\\\'|[^'\\r\\n])+'|\\$'(?:\\\\.|[^'\\\\\\r\\n])+'|\\$\"(?:\\\\.|[^\"\\\\\\r\\n])+\")",
+    "(?:^|[\\s?&;-])(?:(?i:(?:[A-Za-z0-9_.-]*[_.-])?(?:(?:api|secret|private|access|signing|encryption|master)[_.-]?key|password|passwd|passphrase|secret|(?:access|auth|refresh|bearer|api|id|session|csrf|github|gitlab|slack|discord|hf|huggingface|openai|anthropic|stripe|twilio|aws|gcp|azure|npm|pypi|docker|vercel|cloudflare|supabase|firebase|service|client|bot|oauth|jwt|pat|secret|admin|user|app|webhook)[_.-]?token))|[A-Za-z0-9_.-]*(?:(?:Api|Secret|Private|Access|Signing|Encryption|Master)Key|Password|Passwd|Passphrase|Secret|(?:Access|Auth|Refresh|Bearer|Api|Id|Session|Csrf|Github|Gitlab|Slack|Discord|Hf|Huggingface|Openai|Anthropic|Stripe|Twilio|Aws|Gcp|Azure|Npm|Pypi|Docker|Vercel|Cloudflare|Supabase|Firebase|Service|Client|Bot|Oauth|Jwt|Pat|Secret|Admin|User|App|Webhook)Token)|[A-Z][A-Z0-9_]*_TOKEN)=(?!=)(?!(?:\"\"|'')(?=[\\s;&|)\\r\\n]|$))(?!(?:\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}|\\$[A-Za-z_][A-Za-z0-9_]*|\"\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}\"|\"\\$[A-Za-z_][A-Za-z0-9_]*\")(?:[\\s;&|)\\r\\n]|$))(?:\\\\.|\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|\\$'[^'\\\\\\r\\n]*(?:\\\\.[^'\\\\\\r\\n]*)*'|[^\\s\"'`\\\\;&|)\\r\\n])+",
+    "(?m)(?:(?:^|[;&|])[ \\t]*(?:export[ \\t]+|env[ \\t]+)?(?:[A-Za-z_][A-Za-z0-9_]*=[^\\s;|&]+[ \\t]+)*|(?:^|[\\s;&|])--|[?&])(?:(?i:(?:[A-Za-z0-9_.-]*[_.-])?(?:(?:api|secret|private|access|signing|encryption|master)[_.-]?key|password|passwd|passphrase|secret|(?:access|auth|refresh|bearer|api|id|session|csrf|github|gitlab|slack|discord|hf|huggingface|openai|anthropic|stripe|twilio|aws|gcp|azure|npm|pypi|docker|vercel|cloudflare|supabase|firebase|service|client|bot|oauth|jwt|pat|secret|admin|user|app|webhook)[_.-]?token))|[A-Za-z0-9_.-]*(?:(?:Api|Secret|Private|Access|Signing|Encryption|Master)Key|Password|Passwd|Passphrase|Secret|(?:Access|Auth|Refresh|Bearer|Api|Id|Session|Csrf|Github|Gitlab|Slack|Discord|Hf|Huggingface|Openai|Anthropic|Stripe|Twilio|Aws|Gcp|Azure|Npm|Pypi|Docker|Vercel|Cloudflare|Supabase|Firebase|Service|Client|Bot|Oauth|Jwt|Pat|Secret|Admin|User|App|Webhook)Token)|[A-Z][A-Z0-9_]*_TOKEN)==(?:\\\\.|\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|\\$'[^'\\\\\\r\\n]*(?:\\\\.[^'\\\\\\r\\n]*)*'|[^\\s\"'`\\\\;&|)\\r\\n])*",
+    "(?m)^[ \\t]*(?:-[ \\t]+)?(?:(?i:(?:[A-Za-z0-9_.-]*[_.-])?(?:(?:api|secret|private|access|signing|encryption|master)[_.-]?key|password|passwd|passphrase|secret|(?:access|auth|refresh|bearer|api|id|session|csrf|github|gitlab|slack|discord|hf|huggingface|openai|anthropic|stripe|twilio|aws|gcp|azure|npm|pypi|docker|vercel|cloudflare|supabase|firebase|service|client|bot|oauth|jwt|pat|secret|admin|user|app|webhook)[_.-]?token))|[A-Za-z0-9_.-]*(?:(?:Api|Secret|Private|Access|Signing|Encryption|Master)Key|Password|Passwd|Passphrase|Secret|(?:Access|Auth|Refresh|Bearer|Api|Id|Session|Csrf|Github|Gitlab|Slack|Discord|Hf|Huggingface|Openai|Anthropic|Stripe|Twilio|Aws|Gcp|Azure|Npm|Pypi|Docker|Vercel|Cloudflare|Supabase|Firebase|Service|Client|Bot|Oauth|Jwt|Pat|Secret|Admin|User|App|Webhook)Token)|[A-Z][A-Z0-9_]*_TOKEN)[ \\t]*:(?:[ \\t]*|[ \\t]*\\r?\\n[ \\t]+(?![-A-Za-z0-9_.\"']+[ \\t]*[:=]))(?!(?i:null|none|~)(?:[ \\t]*(?:#.*)?$))(?!(?:\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}|\\$[A-Za-z_][A-Za-z0-9_]*)(?:[ \\t]*(?:#.*)?$))[^\\s\"'`#\\r\\n][^\\r\\n]*",
+    "(?m)^[ \\t]*(?:-[ \\t]+)?[\"'](?:(?i:(?:[A-Za-z0-9_.-]*[_.-])?(?:(?:api|secret|private|access|signing|encryption|master)[_.-]?key|password|passwd|passphrase|secret|(?:access|auth|refresh|bearer|api|id|session|csrf|github|gitlab|slack|discord|hf|huggingface|openai|anthropic|stripe|twilio|aws|gcp|azure|npm|pypi|docker|vercel|cloudflare|supabase|firebase|service|client|bot|oauth|jwt|pat|secret|admin|user|app|webhook)[_.-]?token))|[A-Za-z0-9_.-]*(?:(?:Api|Secret|Private|Access|Signing|Encryption|Master)Key|Password|Passwd|Passphrase|Secret|(?:Access|Auth|Refresh|Bearer|Api|Id|Session|Csrf|Github|Gitlab|Slack|Discord|Hf|Huggingface|Openai|Anthropic|Stripe|Twilio|Aws|Gcp|Azure|Npm|Pypi|Docker|Vercel|Cloudflare|Supabase|Firebase|Service|Client|Bot|Oauth|Jwt|Pat|Secret|Admin|User|App|Webhook)Token)|[A-Z][A-Z0-9_]*_TOKEN)[\"'][ \\t]*:[ \\t]*(?!(?i:null|none|~|true|false)(?:[ \\t]*[,}\\]]?[ \\t]*(?:#.*)?$))(?!(?:\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}|\\$[A-Za-z_][A-Za-z0-9_]*)(?:[ \\t]*[,}\\]]?[ \\t]*(?:#.*)?$))[^\\s\"'`#\\r\\n][^\\r\\n]*",
+    "\\{[^}\\r\\n]*?(?<=[{, \\t])[\"']?(?:(?i:(?:[A-Za-z0-9_.-]*[_.-])?(?:(?:api|secret|private|access|signing|encryption|master)[_.-]?key|password|passwd|passphrase|secret|(?:access|auth|refresh|bearer|api|id|session|csrf|github|gitlab|slack|discord|hf|huggingface|openai|anthropic|stripe|twilio|aws|gcp|azure|npm|pypi|docker|vercel|cloudflare|supabase|firebase|service|client|bot|oauth|jwt|pat|secret|admin|user|app|webhook)[_.-]?token))|[A-Za-z0-9_.-]*(?:(?:Api|Secret|Private|Access|Signing|Encryption|Master)Key|Password|Passwd|Passphrase|Secret|(?:Access|Auth|Refresh|Bearer|Api|Id|Session|Csrf|Github|Gitlab|Slack|Discord|Hf|Huggingface|Openai|Anthropic|Stripe|Twilio|Aws|Gcp|Azure|Npm|Pypi|Docker|Vercel|Cloudflare|Supabase|Firebase|Service|Client|Bot|Oauth|Jwt|Pat|Secret|Admin|User|App|Webhook)Token)|[A-Z][A-Z0-9_]*_TOKEN)[\"']?[ \\t]*:[ \\t]*(?!(?i:null|none|~|true|false)(?:[ \\t]*[,}]))(?!(?:\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}|\\$[A-Za-z_][A-Za-z_][A-Za-z0-9_]*)(?:[ \\t]*[,}]))[^\\s\"'`#,}\\r\\n][^,}\\r\\n]*",
+    "(?m)^[ \\t]*(?:export[ \\t]+)?(?:(?i:(?:[A-Za-z0-9_.-]*[_.-])?(?:(?:api|secret|private|access|signing|encryption|master)[_.-]?key|password|passwd|passphrase|secret|(?:access|auth|refresh|bearer|api|id|session|csrf|github|gitlab|slack|discord|hf|huggingface|openai|anthropic|stripe|twilio|aws|gcp|azure|npm|pypi|docker|vercel|cloudflare|supabase|firebase|service|client|bot|oauth|jwt|pat|secret|admin|user|app|webhook)[_.-]?token))|[A-Za-z0-9_.-]*(?:(?:Api|Secret|Private|Access|Signing|Encryption|Master)Key|Password|Passwd|Passphrase|Secret|(?:Access|Auth|Refresh|Bearer|Api|Id|Session|Csrf|Github|Gitlab|Slack|Discord|Hf|Huggingface|Openai|Anthropic|Stripe|Twilio|Aws|Gcp|Azure|Npm|Pypi|Docker|Vercel|Cloudflare|Supabase|Firebase|Service|Client|Bot|Oauth|Jwt|Pat|Secret|Admin|User|App|Webhook)Token)|[A-Z][A-Z0-9_]*_TOKEN)[ \\t]*=(?!=([ \\t]|$))(?:[ \\t]*|[ \\t]*\\r?\\n[ \\t]+)(?!(?i:none|null|true|false)(?:[ \\t]*(?:#.*)?$))(?!(?:\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}|\\$[A-Za-z_][A-Za-z0-9_]*)(?:[ \\t]*(?:#.*)?$))(?![A-Za-z_][A-Za-z0-9_.]*[ \\t]*\\()[^\\s\"'`\\r\\n]+",
+    "(?i)[\"']?(?<![A-Za-z0-9_.-])token[\"']?(?:\\s*:\\s*|[ \\t]*=(?!=)[ \\t]*)(?:\"(?!\\$(?:\\{[A-Za-z_][A-Za-z0-9_]*\\}|[A-Za-z_][A-Za-z0-9_]*)\")(?:\\\\.|[^\"\\\\\\r\\n]){8,}\"|'(?:''|\\\\'|[^'\\r\\n]){8,}')",
+    "(?m)^[ \\t]*(?:-[ \\t]+)?(?i:token)[ \\t]*:[ \\t]*(?!(?i:null|none|~)(?:[ \\t]*(?:#.*)?$))(?!(?:Optional|List|Dict|Set|Tuple|Sequence|Iterable|Mapping|Union|Any)\\b)(?!(?:\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}|\\$[A-Za-z_][A-Za-z0-9_]*)(?:[ \\t]*(?:#.*)?$))[^\\s\"'`#\\r\\n][^\\r\\n]{7,}",
+    "(?i)(?:^|[\\s?&;-])token(?:=(?!=)[ \\t]*(?!(?:\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}|\\$[A-Za-z_][A-Za-z0-9_]*)(?:[\\s;&|)\\r\\n]|$))[^\\s\"'&\\r\\n]{8,}|[ \\t]+=[ \\t]*(?![A-Za-z_][A-Za-z0-9_.]*\\()(?!(?-i:[a-z]+(?:_[a-z]+)+)(?:[\\s)\\],:#]|$))[^\\s\"'&\\r\\n]{8,})"
+  ]
+}
