@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "tree_id": "tree-invalid-003",
+  "root_id": "node-0",
+  "iteration": 0,
+  "max_iterations": 30,
+  "nodes": [
+    {
+      "node_id": "node-0",
+      "parent_id": null,
+      "depth": 0,
+      "visits": 0,
+      "value_sum": 0.0,
+      "status": "invalid_status",
+      "candidate_actions": []
+    }
+  ],
+  "golden_trajectory": []
+}

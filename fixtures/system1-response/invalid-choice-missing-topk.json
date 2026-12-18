@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "request_id": "req-invalid-choice-missing-topk",
+  "model_id": "kev-0.8b",
+  "primitive": "choice",
+  "ok": true,
+  "latency_ms": 24.0,
+  "result": {
+    "probabilities": {
+      "cand-a": 0.9
+    },
+    "selected_choice": "cand-a"
+  }
+}

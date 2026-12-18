@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "request_id": "req-invalid-noul-neg-viability",
+  "model_id": "kev-4b",
+  "primitive": "noul",
+  "state_text": "測試反向合規命題被攔截。",
+  "propositions": {
+    "viability": {
+      "kind": "path_viability",
+      "statement": "是否違反領域限制？"
+    },
+    "goal_completion": {
+      "kind": "goal_completion",
+      "statement": "當前狀態節點已完整達成任務最終目標。"
+    }
+  }
+}

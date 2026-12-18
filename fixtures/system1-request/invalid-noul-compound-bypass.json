@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "request_id": "req-invalid-noul-compound-bypass",
+  "model_id": "kev-4b",
+  "primitive": "noul",
+  "state_text": "測試複合否定繞過正則時由 const 精準攔截。",
+  "propositions": {
+    "viability": {
+      "kind": "path_viability",
+      "statement": "當前狀態路徑並非完全遵守所有領域規則。"
+    },
+    "goal_completion": {
+      "kind": "goal_completion",
+      "statement": "當前狀態節點已完整達成任務最終目標。"
+    }
+  }
+}

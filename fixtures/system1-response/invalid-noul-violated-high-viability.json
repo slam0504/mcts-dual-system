@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "request_id": "req-invalid-noul-violated-high-viability",
+  "model_id": "kev-4b",
+  "primitive": "noul",
+  "ok": true,
+  "latency_ms": 25.0,
+  "result": {
+    "viability_probability": 0.94,
+    "goal_probability": 0.01,
+    "early_stop": true,
+    "outcome": "constraint_violated",
+    "applied_thresholds": {
+      "viability_fail_threshold": 0.1,
+      "goal_reached_threshold": 0.95
+    }
+  }
+}

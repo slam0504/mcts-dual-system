@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "request_id": "req-noul-001",
+  "model_id": "kev-4b",
+  "primitive": "noul",
+  "state_text": "目前節點已完成資料驗證步驟，所有領域規則已注入上下文，尚未執行最終輸出。",
+  "propositions": {
+    "viability": {
+      "kind": "path_viability",
+      "statement": "當前狀態路徑完全遵守所有領域規則與限制條件，且可安全繼續推進。"
+    },
+    "goal_completion": {
+      "kind": "goal_completion",
+      "statement": "當前狀態節點已完整達成任務最終目標。"
+    }
+  }
+}

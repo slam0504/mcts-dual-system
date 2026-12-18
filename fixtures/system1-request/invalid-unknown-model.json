@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "request_id": "req-invalid-model-001",
+  "model_id": "unknown-model-v9",
+  "primitive": "choice",
+  "state_text": "測試非法模型名稱。",
+  "options": {
+    "candidates": [
+      "action-a"
+    ],
+    "top_k": 1
+  }
+}

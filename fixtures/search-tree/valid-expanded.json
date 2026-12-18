@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "tree_id": "tree-002",
+  "root_id": "node-0",
+  "iteration": 3,
+  "max_iterations": 30,
+  "nodes": [
+    {
+      "node_id": "node-0",
+      "parent_id": null,
+      "depth": 0,
+      "visits": 3,
+      "value_sum": 1.8,
+      "status": "expanded",
+      "candidate_actions": [
+        {
+          "action_id": "act-1",
+          "probability": 0.65
+        },
+        {
+          "action_id": "act-2",
+          "probability": 0.35
+        }
+      ]
+    },
+    {
+      "node_id": "node-1",
+      "parent_id": "node-0",
+      "depth": 1,
+      "visits": 2,
+      "value_sum": 1.8,
+      "status": "terminal",
+      "candidate_actions": []
+    },
+    {
+      "node_id": "node-2",
+      "parent_id": "node-0",
+      "depth": 1,
+      "visits": 1,
+      "value_sum": 0.0,
+      "status": "pruned",
+      "candidate_actions": [
+        {
+          "action_id": "act-3"
+        }
+      ]
+    }
+  ],
+  "golden_trajectory": [
+    "node-0",
+    "node-1"
+  ]
+}

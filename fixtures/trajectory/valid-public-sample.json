@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "trajectory_id": "traj-pub-sample-001",
+  "storage_mode": "public_sample",
+  "synthetic": true,
+  "chosen": [
+    {
+      "node_id": "syn-node-1",
+      "parent_node_id": "syn-node-0",
+      "action_id": "syn-act-1",
+      "value": 0.92
+    }
+  ],
+  "rejected": [
+    {
+      "node_id": "syn-node-2",
+      "parent_node_id": "syn-node-0",
+      "action_id": "syn-act-2",
+      "value": 0.15
+    }
+  ],
+  "golden_trajectory": [
+    "syn-node-0",
+    "syn-node-1"
+  ]
+}

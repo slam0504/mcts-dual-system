@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "search": {
+    "max_iterations": 30,
+    "ucb1_c": 1.414,
+    "top_k": 3
+  },
+  "early_stopping": {
+    "viability_fail_threshold": 0.1,
+    "goal_reached_threshold": 0.95
+  },
+  "system1": {
+    "model_id": "kev-0.8b"
+  },
+  "latency_budget": {
+    "per_round_ms": 2500,
+    "full_run_max_seconds": 60
+  },
+  "fallback": {
+    "strategy": "heuristic_rules"
+  },
+  "rollback": {
+    "env_var": "KEVH_L1_ENABLED",
+    "check_before_each_iteration": true,
+    "max_effect_seconds": 5
+  },
+  "shadow_mode": {
+    "mode": "shadow",
+    "shadow_only": true,
+    "enables_l1_traffic": false,
+    "decision_applied": false,
+    "finding_c_permitted": false,
+    "calibration_gate": {
+      "ece_max": 0.04
+    }
+  },
+  "overlay": {
+    "private_dir_env": "KEV_HARNESS_PRIVATE_DIR",
+    "on_unavailable": "fail_closed"
+  }
+}

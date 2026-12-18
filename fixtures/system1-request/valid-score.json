@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "request_id": "req-score-001",
+  "model_id": "laya-multilingual",
+  "primitive": "score",
+  "state_text": "目前節點已通過合規檢查，請依 1 至 10 序數標尺評估距離任務最終目標的接近程度。",
+  "scale": {
+    "min": 1,
+    "max": 10
+  }
+}

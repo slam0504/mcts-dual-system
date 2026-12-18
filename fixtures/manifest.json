@@ -1,0 +1,290 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "path": "system1-request/valid-choice.json",
+      "schema": "system1-request",
+      "valid": true
+    },
+    {
+      "path": "system1-request/valid-noul.json",
+      "schema": "system1-request",
+      "valid": true
+    },
+    {
+      "path": "system1-request/valid-score.json",
+      "schema": "system1-request",
+      "valid": true
+    },
+    {
+      "path": "system1-request/invalid-unknown-model.json",
+      "schema": "system1-request",
+      "valid": false,
+      "expected_keyword": "enum",
+      "expected_path": "/model_id"
+    },
+    {
+      "path": "system1-request/invalid-noul-negative-viability.json",
+      "schema": "system1-request",
+      "valid": false,
+      "expected_keyword": "not",
+      "expected_path": "/propositions/viability/statement"
+    },
+    {
+      "path": "system1-request/invalid-noul-negative-goal.json",
+      "schema": "system1-request",
+      "valid": false,
+      "expected_keyword": "not",
+      "expected_path": "/propositions/goal_completion/statement"
+    },
+    {
+      "path": "system1-request/invalid-noul-compound-bypass.json",
+      "schema": "system1-request",
+      "valid": false,
+      "expected_keyword": "const",
+      "expected_path": "/propositions/viability/statement"
+    },
+    {
+      "path": "system1-request/invalid-noul-goal-compound-bypass.json",
+      "schema": "system1-request",
+      "valid": false,
+      "expected_keyword": "const",
+      "expected_path": "/propositions/goal_completion/statement"
+    },
+    {
+      "path": "system1-request/invalid-noul-kind.json",
+      "schema": "system1-request",
+      "valid": false,
+      "expected_keyword": "const",
+      "expected_path": "/propositions/viability/kind"
+    },
+    {
+      "path": "system1-response/valid-choice.json",
+      "schema": "system1-response",
+      "valid": true
+    },
+    {
+      "path": "system1-response/valid-noul-continue.json",
+      "schema": "system1-response",
+      "valid": true
+    },
+    {
+      "path": "system1-response/valid-noul-constraint-violated.json",
+      "schema": "system1-response",
+      "valid": true
+    },
+    {
+      "path": "system1-response/valid-noul-goal-reached.json",
+      "schema": "system1-response",
+      "valid": true
+    },
+    {
+      "path": "system1-response/valid-score.json",
+      "schema": "system1-response",
+      "valid": true
+    },
+    {
+      "path": "system1-response/invalid-choice-empty-probs.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "minProperties",
+      "expected_path": "/result/probabilities"
+    },
+    {
+      "path": "system1-response/invalid-choice-prob-gt1.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "maximum",
+      "expected_path": "/result/probabilities/cand-a"
+    },
+    {
+      "path": "system1-response/invalid-choice-prob-lt0.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "minimum",
+      "expected_path": "/result/probabilities/cand-a"
+    },
+    {
+      "path": "system1-response/invalid-choice-missing-topk.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "required",
+      "expected_path": "/result/ranked_top_k"
+    },
+    {
+      "path": "system1-response/invalid-choice-under-retained-topk.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "ranked_top_k",
+      "expected_path": "/result/ranked_top_k"
+    },
+    {
+      "path": "system1-response/invalid-noul-violated-high-viability.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "maximum",
+      "expected_path": "/result/viability_probability"
+    },
+    {
+      "path": "system1-response/invalid-noul-continue-early-stop.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "const",
+      "expected_path": "/result/early_stop"
+    },
+    {
+      "path": "system1-response/invalid-noul-missing-early-stop.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "required",
+      "expected_path": "/result/early_stop"
+    },
+    {
+      "path": "system1-response/invalid-noul-endpoint-goal-reached-min-viability.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "not",
+      "expected_path": "/result/viability_probability"
+    },
+    {
+      "path": "system1-response/invalid-noul-endpoint-continue-max-goal.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "not",
+      "expected_path": "/result/goal_probability"
+    },
+    {
+      "path": "system1-response/invalid-noul-threshold-mismatch.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "applied_thresholds",
+      "expected_path": "/result/outcome"
+    },
+    {
+      "path": "system1-response/invalid-score-out-of-range.json",
+      "schema": "system1-response",
+      "valid": false,
+      "expected_keyword": "maximum",
+      "expected_path": "/result/score"
+    },
+    {
+      "path": "search-tree/valid-initial.json",
+      "schema": "search-tree",
+      "valid": true
+    },
+    {
+      "path": "search-tree/valid-expanded.json",
+      "schema": "search-tree",
+      "valid": true
+    },
+    {
+      "path": "search-tree/invalid-missing-root-id.json",
+      "schema": "search-tree",
+      "valid": false,
+      "expected_keyword": "required",
+      "expected_path": "/root_id"
+    },
+    {
+      "path": "search-tree/invalid-negative-depth.json",
+      "schema": "search-tree",
+      "valid": false,
+      "expected_keyword": "minimum",
+      "expected_path": "/nodes/0/depth"
+    },
+    {
+      "path": "search-tree/invalid-node-status.json",
+      "schema": "search-tree",
+      "valid": false,
+      "expected_keyword": "enum",
+      "expected_path": "/nodes/0/status"
+    },
+    {
+      "path": "trajectory/valid-private.json",
+      "schema": "trajectory",
+      "valid": true
+    },
+    {
+      "path": "trajectory/valid-public-sample.json",
+      "schema": "trajectory",
+      "valid": true
+    },
+    {
+      "path": "trajectory/invalid-public-non-synthetic.json",
+      "schema": "trajectory",
+      "valid": false,
+      "expected_keyword": "const",
+      "expected_path": "/synthetic"
+    },
+    {
+      "path": "trajectory/invalid-empty-rejected.json",
+      "schema": "trajectory",
+      "valid": false,
+      "expected_keyword": "minItems",
+      "expected_path": "/rejected"
+    },
+    {
+      "path": "trajectory/invalid-missing-golden.json",
+      "schema": "trajectory",
+      "valid": false,
+      "expected_keyword": "required",
+      "expected_path": "/golden_trajectory"
+    },
+    {
+      "path": "trajectory/invalid-branch-missing-parent.json",
+      "schema": "trajectory",
+      "valid": false,
+      "expected_keyword": "required",
+      "expected_path": "/chosen/0/parent_node_id"
+    },
+    {
+      "path": "engine-config/valid-shadow.json",
+      "schema": "engine-config",
+      "valid": true
+    },
+    {
+      "path": "engine-config/valid-l2-only.json",
+      "schema": "engine-config",
+      "valid": true
+    },
+    {
+      "path": "engine-config/valid-active.json",
+      "schema": "engine-config",
+      "valid": true
+    },
+    {
+      "path": "engine-config/invalid-shadow-l1-traffic.json",
+      "schema": "engine-config",
+      "valid": false,
+      "expected_keyword": "const",
+      "expected_path": "/shadow_mode/enables_l1_traffic"
+    },
+    {
+      "path": "engine-config/invalid-l2-only-l1-traffic.json",
+      "schema": "engine-config",
+      "valid": false,
+      "expected_keyword": "const",
+      "expected_path": "/shadow_mode/enables_l1_traffic"
+    },
+    {
+      "path": "engine-config/invalid-ece-max.json",
+      "schema": "engine-config",
+      "valid": false,
+      "expected_keyword": "maximum",
+      "expected_path": "/shadow_mode/calibration_gate/ece_max"
+    },
+    {
+      "path": "engine-config/invalid-per-round-ms.json",
+      "schema": "engine-config",
+      "valid": false,
+      "expected_keyword": "maximum",
+      "expected_path": "/latency_budget/per_round_ms"
+    },
+    {
+      "path": "engine-config/invalid-viability-threshold.json",
+      "schema": "engine-config",
+      "valid": false,
+      "expected_keyword": "maximum",
+      "expected_path": "/early_stopping/viability_fail_threshold"
+    }
+  ]
+}

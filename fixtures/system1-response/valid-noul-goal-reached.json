@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "request_id": "req-noul-003",
+  "model_id": "kev-4b",
+  "primitive": "noul",
+  "ok": true,
+  "latency_ms": 36.8,
+  "result": {
+    "viability_probability": 0.96,
+    "goal_probability": 0.98,
+    "early_stop": true,
+    "outcome": "goal_reached",
+    "applied_thresholds": {
+      "viability_fail_threshold": 0.1,
+      "goal_reached_threshold": 0.95
+    }
+  }
+}

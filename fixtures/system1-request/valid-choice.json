@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "request_id": "req-choice-001",
+  "model_id": "kev-0.8b",
+  "primitive": "choice",
+  "state_text": "目前節點為第 1 層規劃狀態，需依領域規則選擇最高優先的候選動作。",
+  "options": {
+    "candidates": [
+      "action-a",
+      "action-b",
+      "action-c"
+    ],
+    "top_k": 2
+  }
+}

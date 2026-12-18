@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "request_id": "req-choice-001",
+  "model_id": "kev-0.8b",
+  "primitive": "choice",
+  "ok": true,
+  "latency_ms": 42.5,
+  "result": {
+    "probabilities": {
+      "action-a": 0.65,
+      "action-b": 0.25,
+      "action-c": 0.1
+    },
+    "ranked_top_k": [
+      "action-a",
+      "action-b"
+    ],
+    "selected_choice": "action-a"
+  }
+}

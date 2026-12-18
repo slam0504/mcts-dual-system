@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "request_id": "req-score-001",
+  "model_id": "laya-multilingual",
+  "primitive": "score",
+  "ok": true,
+  "latency_ms": 51.4,
+  "result": {
+    "score": 8.5,
+    "scale": {
+      "min": 1,
+      "max": 10
+    }
+  }
+}

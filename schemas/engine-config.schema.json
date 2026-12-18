@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcts-dual-system.local/schemas/engine-config.schema.json",
+  "title": "MCTS Dual-System Engine Config",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "search",
+    "early_stopping",
+    "system1",
+    "latency_budget",
+    "fallback",
+    "rollback",
+    "shadow_mode",
+    "overlay"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_iterations",
+        "ucb1_c",
+        "top_k"
+      ],
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ucb1_c": {
+          "type": "number",
+          "minimum": 0
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "early_stopping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "viability_fail_threshold",
+        "goal_reached_threshold"
+      ],
+      "properties": {
+        "viability_fail_threshold": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 0.49
+        },
+        "goal_reached_threshold": {
+          "type": "number",
+          "minimum": 0.51,
+          "maximum": 0.99
+        }
+      }
+    },
+    "system1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model_id"
+      ],
+      "properties": {
+        "model_id": {
+          "type": "string",
+          "enum": [
+            "kev-0.8b",
+            "kev-4b",
+            "laya-multilingual"
+          ]
+        }
+      }
+    },
+    "latency_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "per_round_ms",
+        "full_run_max_seconds"
+      ],
+      "properties": {
+        "per_round_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "full_run_max_seconds": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 60
+        }
+      }
+    },
+    "fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "strategy"
+      ],
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "heuristic_rules",
+            "local_lightweight_model"
+          ]
+        }
+      }
+    },
+    "rollback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "env_var",
+        "check_before_each_iteration",
+        "max_effect_seconds"
+      ],
+      "properties": {
+        "env_var": {
+          "type": "string",
+          "const": "KEVH_L1_ENABLED"
+        },
+        "check_before_each_iteration": {
+          "type": "boolean",
+          "const": true
+        },
+        "max_effect_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
+        }
+      }
+    },
+    "shadow_mode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "shadow_only",
+        "enables_l1_traffic",
+        "decision_applied",
+        "finding_c_permitted",
+        "calibration_gate"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "shadow",
+            "active",
+            "l2_only"
+          ]
+        },
+        "shadow_only": {
+          "type": "boolean"
+        },
+        "enables_l1_traffic": {
+          "type": "boolean"
+        },
+        "decision_applied": {
+          "type": "boolean"
+        },
+        "finding_c_permitted": {
+          "type": "boolean"
+        },
+        "calibration_gate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ece_max"
+          ],
+          "properties": {
+            "ece_max": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.05
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "const": "shadow"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "shadow_only": {
+                "const": true
+              },
+              "enables_l1_traffic": {
+                "const": false
+              },
+              "decision_applied": {
+                "const": false
+              },
+              "finding_c_permitted": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "const": "l2_only"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "enables_l1_traffic": {
+                "const": false
+              },
+              "decision_applied": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "overlay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "private_dir_env",
+        "on_unavailable"
+      ],
+      "properties": {
+        "private_dir_env": {
+          "type": "string",
+          "const": "KEV_HARNESS_PRIVATE_DIR"
+        },
+        "on_unavailable": {
+          "type": "string",
+          "const": "fail_closed"
+        }
+      }
+    }
+  }
+}

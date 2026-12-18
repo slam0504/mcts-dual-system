@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "request_id": "req-invalid-choice-empty-probs",
+  "model_id": "kev-0.8b",
+  "primitive": "choice",
+  "ok": true,
+  "latency_ms": 21.0,
+  "result": {
+    "probabilities": {},
+    "ranked_top_k": [
+      "cand-a"
+    ],
+    "selected_choice": "cand-a"
+  }
+}

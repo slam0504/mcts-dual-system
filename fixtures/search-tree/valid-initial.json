@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "tree_id": "tree-001",
+  "root_id": "node-0",
+  "iteration": 0,
+  "max_iterations": 30,
+  "nodes": [
+    {
+      "node_id": "node-0",
+      "parent_id": null,
+      "depth": 0,
+      "visits": 1,
+      "value_sum": 0.0,
+      "status": "open",
+      "candidate_actions": [
+        {
+          "action_id": "act-1",
+          "probability": 0.72
+        },
+        {
+          "action_id": "act-2",
+          "probability": 0.28
+        }
+      ]
+    }
+  ],
+  "golden_trajectory": []
+}

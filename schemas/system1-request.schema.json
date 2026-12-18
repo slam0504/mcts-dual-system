@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcts-dual-system.local/schemas/system1-request.schema.json",
+  "title": "System 1 Request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "request_id",
+    "model_id",
+    "primitive",
+    "state_text"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_id": {
+      "type": "string",
+      "enum": [
+        "kev-0.8b",
+        "kev-4b",
+        "laya-multilingual"
+      ]
+    },
+    "primitive": {
+      "type": "string",
+      "enum": [
+        "choice",
+        "noul",
+        "score"
+      ]
+    },
+    "state_text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "candidates",
+        "top_k"
+      ],
+      "properties": {
+        "candidates": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "propositions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "viability",
+        "goal_completion"
+      ],
+      "properties": {
+        "viability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "path_viability"
+            },
+            "statement": {
+              "type": "string",
+              "minLength": 1,
+              "const": "當前狀態路徑完全遵守所有領域規則與限制條件，且可安全繼續推進。",
+              "pattern": "(遵守|符合|合規)",
+              "not": {
+                "pattern": "(是否違反|有無違反|是否觸犯|是否失敗|已違反|不符合|不遵守|不合規)"
+              }
+            }
+          }
+        },
+        "goal_completion": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "statement"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "goal_completion"
+            },
+            "statement": {
+              "type": "string",
+              "minLength": 1,
+              "const": "當前狀態節點已完整達成任務最終目標。",
+              "pattern": "(已完整達成|已達成|已完成|達成目標)",
+              "not": {
+                "pattern": "(是否未達成|尚未達成|仍未達成|未達成|未完成|是否違反|有無違反)"
+              }
+            }
+          }
+        }
+      }
+    },
+    "scale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "type": "integer",
+          "const": 1
+        },
+        "max": {
+          "type": "integer",
+          "const": 10
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "primitive"
+        ],
+        "properties": {
+          "primitive": {
+            "const": "choice"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "options"
+        ],
+        "allOf": [
+          {
+            "not": {
+              "required": [
+                "propositions"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "scale"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "primitive"
+        ],
+        "properties": {
+          "primitive": {
+            "const": "noul"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "propositions"
+        ],
+        "allOf": [
+          {
+            "not": {
+              "required": [
+                "options"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "scale"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "primitive"
+        ],
+        "properties": {
+          "primitive": {
+            "const": "score"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "scale"
+        ],
+        "allOf": [
+          {
+            "not": {
+              "required": [
+                "options"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "propositions"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
