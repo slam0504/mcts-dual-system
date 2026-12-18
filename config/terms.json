@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "canonical_terms": [
+    {
+      "en": "Decision Engine",
+      "zh": "決策引擎",
+      "category": "actor_component"
+    },
+    {
+      "en": "Context Assembler",
+      "zh": "上下文組裝器",
+      "category": "actor_component"
+    },
+    {
+      "en": "Policy Generator",
+      "zh": "策略生成器",
+      "category": "actor_component"
+    },
+    {
+      "en": "Fast Evaluator",
+      "zh": "快思考評估器",
+      "category": "actor_component"
+    },
+    {
+      "en": "Final Executor",
+      "zh": "最終執行器",
+      "category": "actor_component"
+    },
+    {
+      "en": "Search Tree",
+      "zh": "搜尋樹",
+      "category": "tree_state_entity"
+    },
+    {
+      "en": "State Node",
+      "zh": "狀態節點",
+      "category": "tree_state_entity"
+    },
+    {
+      "en": "Candidate Action",
+      "zh": "候選行動",
+      "category": "tree_state_entity"
+    },
+    {
+      "en": "Golden Trajectory",
+      "zh": "黃金軌跡",
+      "category": "tree_state_entity"
+    },
+    {
+      "en": "Node Selection",
+      "zh": "節點選擇",
+      "category": "action_primitive"
+    },
+    {
+      "en": "Action Expansion",
+      "zh": "行動擴展",
+      "category": "action_primitive"
+    },
+    {
+      "en": "Dynamic Pruning",
+      "zh": "動態剪枝",
+      "category": "action_primitive",
+      "primitive": "Choice"
+    },
+    {
+      "en": "Early Stopping",
+      "zh": "早停檢查",
+      "category": "action_primitive",
+      "primitive": "Noul"
+    },
+    {
+      "en": "Value Scoring",
+      "zh": "價值打分",
+      "category": "action_primitive",
+      "primitive": "Score"
+    },
+    {
+      "en": "Backpropagation",
+      "zh": "反向傳播",
+      "category": "action_primitive"
+    }
+  ],
+  "model_mapping": {
+    "abstract": "Jev AI",
+    "concrete": [
+      "kev-0.8b",
+      "kev-4b",
+      "laya-multilingual"
+    ]
+  },
+  "forbidden_synonyms": {
+    "策略產生器": "策略生成器",
+    "Action Generator": "Policy Generator",
+    "快速評估器": "快思考評估器",
+    "快思考評分器": "快思考評估器",
+    "Quick Evaluator": "Fast Evaluator",
+    "上下文建構器": "上下文組裝器",
+    "Context Builder": "Context Assembler",
+    "搜尋節點": "狀態節點",
+    "決策節點": "狀態節點",
+    "候選動作": "候選行動",
+    "Candidate Move": "Candidate Action",
+    "黃金路徑": "黃金軌跡",
+    "Optimal Trajectory": "Golden Trajectory",
+    "分支剪枝": "動態剪枝",
+    "Branch Pruning": "Dynamic Pruning",
+    "價值評分": "價值打分",
+    "Heuristic Scoring": "Value Scoring",
+    "逆向傳播": "反向傳播",
+    "Backward Propagation": "Backpropagation"
+  }
+}
