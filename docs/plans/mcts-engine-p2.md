@@ -97,7 +97,7 @@ M7、M8 只依賴 M1，可提前到 W2。刻意排在 W4，是為了維持平行
 
 - 所有 `.py` 首行為 `from __future__ import annotations`。
 - 禁用 3.10+ 專屬語法：`match`、執行期 `X | Y`、`dataclass(slots=True)`、`zip(strict=)`、括號式 `with`。驗證分工採取雙重防線：
-  - **靜態 AST 封閉邊界（`check_py39_source_compatibility`）**：僅承諾檢查（1）首行 `from __future__ import annotations`、（2）`ast.parse(..., feature_version=(3, 9))` 語法樹（如 `match`）、（3）`tokenize` 深度 1 含 `,` 或 `as` 之括號式 `with`、（4）非延遲註解位置之直接／匯入別名／標準庫型別／本檔與專案 `ClassDef`／已知類別工廠（`namedtuple`、`make_dataclass`、`types.new_class`、函式式 `Enum`）／`type` 與 `Type[...]` 標註參數／條件運算式 `IfExp`／常值序列 `for` 解構之 `X | Y` 型別聯集、以及（5）直接關鍵字與靜態字串常數／常數串接／單層字典變數（含變數別名同步與 `del`／`pop`／`clear` 移除）展開之 `dataclass(slots=...)` 與 `zip(..., strict=...)`。**不承諾**圖靈完備之任意動態 Python 求值、跨模組動態執行或任意執行期多層間接推論。
+  - **靜態 AST 封閉邊界（`check_py39_source_compatibility`）**：僅承諾檢查（1）首行 `from __future__ import annotations`、（2）`ast.parse(..., feature_version=(3, 9))` 語法樹（如 `match`）、（3）`tokenize` 深度 1 含 `,` 或 `as` 之括號式 `with`、（4）非延遲註解位置之直接／匯入別名／標準庫型別／本檔與專案 `ClassDef`／已知類別工廠（`namedtuple`、`make_dataclass`、`types.new_class`、函式式 `Enum`）／`type` 與 `Type[...]` 標註參數／條件運算式 `IfExp`／常值序列 `for` 解構之 `X | Y` 型別聯集、以及（5）呼叫點直接關鍵字與呼叫點內聯字面量字典展開（`**{"slots": ...}`、`**{"strict": ...}`，含靜態字串常數與常數串接鍵名）之 `dataclass(slots=...)` 與 `zip(..., strict=...)`。對可變字典變數（`**opts`）之追蹤僅屬最佳努力（best-effort）輔助檢查，**不承諾**任何跨控制流（分支、迴圈跳躍、`try`/`finally`）、變數別名或呼叫引數求值順序／副作用之完備性保證，亦**不承諾**圖靈完備之任意動態 Python 求值、跨模組動態執行或任意執行期多層間接推論。
   - **Python 3.9 執行期實跑防線**：超出上述靜態封閉清單之動態執行期相容性，統一由 Python 3.9 直譯器（`PY_OLD`）實跑全套測試與 `M10` `scripts/run_dual_python.sh` 把關。
 - 所有測試以 `PYTHONDONTWRITEBYTECODE=1` 執行。
 - 執行期套件與測試皆離線，僅連線 `127.0.0.1`。
@@ -242,7 +242,7 @@ M7、M8 只依賴 M1，可提前到 W2。刻意排在 W4，是為了維持平行
   - [ ] 建立 `schema_check.py`：獨立實作 Draft 2020-12 子集驗證器，Schema 目錄可由參數指定，預設以原始碼佈局推得 repo 根。
   - [ ] 建立 `config.py`：`load_config()` 以 `engine-config.schema.json` 驗證，`ece_max` 超限一律 `ConfigError`（C1）。
   - [ ] 測試：與 `scripts/archcheck/jsonschema_lite.py` 對照 `fixtures/manifest.json` 45 筆正反例，判定一致。測試內以相對路徑加入 `sys.path` 取得該模組。
-  - [ ] 測試：對 `src/**`、`tests/**` 與新增 `scripts/*.py` 執行 `check_py39_source_compatibility`（依「共用規範」定義之靜態 AST 封閉邊界驗證首行 `from __future__ import annotations`、`ast.parse(..., feature_version=(3, 9))` 與封閉清單內之 3.10+ 靜態樣本；任意動態間接求值不在靜態檢查器驗收範圍內，改由雙版本直譯器實跑把關）。
+  - [ ] 測試：對 `src/**`、`tests/**` 與新增 `scripts/*.py` 執行 `check_py39_source_compatibility`（依「共用規範」定義之靜態 AST 封閉邊界驗證首行 `from __future__ import annotations`、`ast.parse(..., feature_version=(3, 9))` 與封閉清單內之 3.10+ 靜態樣本；可變字典變數 `**opts` 跨控制流／副作用與任意動態間接求值皆不在靜態檢查器必檢承諾範圍內，統一由雙版本直譯器實跑把關）。
 - **允許修改檔案**：`pyproject.toml`、`src/mcts_engine/__init__.py`、`src/mcts_engine/errors.py`、`src/mcts_engine/models.py`、`src/mcts_engine/schema_check.py`、`src/mcts_engine/config.py`、`tests/test_engine_config.py`、`tests/test_engine_pysyntax.py`
 - **禁止修改檔案**：`schemas/**`、`features/**`、`config/**`、`fixtures/**`、`docs/**`、`scripts/archcheck/**`、`scripts/verify_arch.py`、`README.md`、`.gitignore`、`tests/helpers.py`
 - **建議 Builder Tier**：`default`
