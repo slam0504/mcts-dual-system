@@ -1,0 +1,4 @@
+mcts-arch-p1/
+.DS_Store
+__pycache__/
+*.pyc
