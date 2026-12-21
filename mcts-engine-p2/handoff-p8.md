@@ -1,31 +1,32 @@
-M8（p8，`L4 私密軌跡紀錄與落盤` 高風險獨立切片）已完成兩拍式 TDD（Beat 1 真紅燈 `dff37136fdb89bd63db9815667b39bc2d60ceb96` → Beat 2 完整實作 `56848093e1bdb6748e95c01790ac9cdfda601c50`）、雙版本 Python 全套 183/183 測試與架構檢查並推送遠端。
+M8（p8，`L4 私密軌跡紀錄與落盤` 高風險獨立切片）已完成 R2 修正（受審頂端 `9339562eade76b9619a1e66a5b669c60f897f8c6`）：以寫入前存在檢查與核心原子 `O_CREAT | O_EXCL | O_NOFOLLOW` 目的檔獨占保留消除同名一般檔案覆寫與 TOCTOU 競爭，補齊後備分支覆蓋並通過雙版本 Python 全套 183/183 測試與架構檢查後推送遠端。
 
-- **嚴格檔案邊界與零刪改測試核對**：`git diff --name-status 0074902212739b6e3bc0d8ef2f3803be9dc29731 56848093e1bdb6748e95c01790ac9cdfda601c50` 僅含 `src/mcts_engine/overlay.py`、`src/mcts_engine/trajectory.py`、`tests/test_trajectory_overlay.py`、`tests/test_trajectory_store.py` 四個允許檔案；`git diff --numstat dff37136fdb89bd63db9815667b39bc2d60ceb96 56848093e1bdb6748e95c01790ac9cdfda601c50 -- tests/` 為空（`0` 新增／`0` 刪除行），7 支測試方法與 `docs/acceptance/mcts-engine-p2.tests.md` 100% 一對一吻合。
-- **Beat 1 真紅燈採證（`dff37136fdb89bd63db9815667b39bc2d60ceb96`）**：類別建構子與 `TrajectoryStore.from_config` 完整可建構，僅於目標行為方法拋出 `NotImplementedError("M8 Beat 1 red stub")`，執行 `ac_trace.py --red MCTS_S08_1..MCTS_S08_7 --phase mcts-engine-p2-p8`（`--pattern "test_*.py"`）通過並留存 `../mcts-dual-system-records/mcts-engine-p2/red-p8.md`。
-- **C10 三態解析、公開邊界與 `dir_fd`／`O_NOFOLLOW` 防競爭原子落盤**：`overlay.py` 實作 `KEV_HARNESS_PRIVATE_DIR` 三態解析（空字串與純空白強制公開並忽略既有 `.private/`）、拒絕 `repo_root` 與非 `.private` 公開子目錄及各類 symlink、拒絕穿越／隱藏區段／逃逸 symlink，並以 `O_NOFOLLOW` 開啟 `dir_fd`、核對 `lstat`/`fstat` `(st_dev, st_ino)` 與 `os.replace(..., src_dir_fd=..., dst_dir_fd=...)` 防禦檢查後目錄或目標檔遭替換為外部 symlink 之競爭（失敗時於原 `dir_fd` 清除暫存檔，外部與公開目錄零殘留）。
-- **C10 檢查優先序與同父 `Chosen`／`Rejected` 配對契約**：`TrajectoryLogger` 僅擷取同時具備 `>= 1` 筆合規 `Chosen` 與 `>= 1` 筆淘汰／違規 `Rejected` 之同父配對並輸出嚴格 4 欄位 branch 結構；`TrajectoryStore` 依序先驗 `tree_id`/相對路徑與 `require_private_dir`（公開或不可用時無論有無 `Rejected` 皆優先拋出 `ForcedPublicMode`、`UnsafePrivatePath` 或 `PrivateDirUnavailable`），再判定無 `Rejected` 回傳 `no_rejected_branches`、以及落盤前 `schema_check.assert_valid(..., "trajectory.schema.json")`（恆為 `storage_mode="private"`、`synthetic=False`）。
-- **雙版本 Python 與唯讀沙盒相容驗證全數通過**：測試全程採用 `tempfile.TemporaryDirectory()`（零寫入工作樹 `.scratch/`），於 `PY_OLD`（Python 3.9.6）與 `PY_NEW`（Python 3.15.2）執行專項測試（7/7 `OK`）、全套測試（183/183 `OK`）與 `scripts/verify_arch.py --all --require-clean-git`（`PASS`）皆通過，並完成 `git push origin feat/mcts-engine-p2-p8`。
+- **嚴格檔案邊界與零刪行測試核對**：`git diff --name-status 0074902212739b6e3bc0d8ef2f3803be9dc29731 9339562eade76b9619a1e66a5b669c60f897f8c6` 僅含 `src/mcts_engine/overlay.py`、`src/mcts_engine/trajectory.py`、`tests/test_trajectory_overlay.py`、`tests/test_trajectory_store.py` 四個允許檔案；`git diff --numstat dff37136fdb89bd63db9815667b39bc2d60ceb96 9339562eade76b9619a1e66a5b669c60f897f8c6 -- tests/` 為 `239` 新增／`0` 刪除行，保留 `dff3713` 與 `5684809` 完整祖先鏈，7 支測試方法與 `docs/acceptance/mcts-engine-p2.tests.md` 100% 一對一吻合。
+- **R2 同名目的檔防覆寫與核心 `O_CREAT | O_EXCL` 競爭攔截（解決 `review-p8-r1.md`／`audit-m8-r1.md` 唯一阻塞項）**：`_atomic_write_with_dir_fd` 與 `_atomic_write_fallback` 於寫入暫存檔前先拒絕任何既有同名目的項目（含一般檔案、symlink、目錄與特殊檔，拋出 `UnsafePrivatePath` 且不建暫存檔）；於 `before_replace_hook` 與目錄／父區段 `(st_dev, st_ino)` 重驗通過後、`os.replace` 前，再以 `os.open(..., O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)` 原子獨占保留目的檔名並核對 `(st_dev, st_ino)` 後才執行 `os.replace`（`dir_fd` 分支完整保留 C10 `os.replace(src_dir_fd, dst_dir_fd)`），確保既有或競爭新建檔案的內容與 inode 100% 不被覆寫或誤刪。
+- **純新增同名碰撞、競爭新建一般檔案與後備分支回歸測試（回應 `audit-m8-r1.md` `[建議]`）**：於 `test_MCTS_S08_4` 純新增預設檔名、`save_from_tree` 與自訂 `rel_path` 既有一般檔案碰撞保護斷言，並強制切入 `_atomic_write_fallback` 驗證正常落盤（通過 `trajectory.schema.json`）與同名碰撞保護；於 `test_MCTS_S08_7` 純新增 `dir_fd` 與後備分支下 `before_replace_hook` 競爭新建一般檔案、植入 leaf symlink 與替換目錄為外部 symlink 之攔截與零殘留／零洩漏斷言。
+- **C10 三態解析、公開邊界與同父 `Chosen`／`Rejected` 配對契約**：完整維持 `KEV_HARNESS_PRIVATE_DIR` 三態解析、`repo_root` 與公開子目錄／symlink 拒絕、C10 檢查優先序（公開或不可用時優先拋出 `ForcedPublicMode`／`UnsafePrivatePath`／`PrivateDirUnavailable`，無同父 `Rejected` 時回傳 `no_rejected_branches` 不寫檔）及 `storage_mode="private"`、`synthetic=False` Schema 驗證。
+- **雙版本 Python 全套回歸與乾淨工作樹架構檢查通過**：於 `PY_OLD`（Python 3.9.6）與 `PY_NEW`（Python 3.15.2）執行專項測試（`3/3` 與 `4/4` `OK`）、全套測試（`183/183` `OK`）與 `scripts/verify_arch.py --all --require-clean-git`（`PASS`）皆通過，工作樹 `git status --porcelain --untracked-files=all` 為空，並已推送 `origin/feat/mcts-engine-p2-p8`。
 
 ## 目前狀態
 
 | 項目 | 內容 |
 |---|---|
-| 階段／里程碑 | `p8` / `M8: L4 私密軌跡紀錄與落盤`（高風險獨立切片，R1 待審） |
+| 階段／里程碑 | `p8` / `M8: L4 私密軌跡紀錄與落盤`（高風險獨立切片，R2 待審） |
 | 分支／Worktree | `feat/mcts-engine-p2-p8`（`../mcts-dual-system-p8`） |
 | 基準 Commit SHA | `0074902212739b6e3bc0d8ef2f3803be9dc29731`（`mcts-engine-p2-base-v4`） |
 | Beat 1 紅燈 SHA | `dff37136fdb89bd63db9815667b39bc2d60ceb96`（`red-p8.md`，`--pattern "test_*.py"`） |
-| 最新受審頂端 SHA（R1） | `56848093e1bdb6748e95c01790ac9cdfda601c50` |
+| R1 受審 SHA | `56848093e1bdb6748e95c01790ac9cdfda601c50`（`review-p8-r1.md`） |
+| 最新受審頂端 SHA（R2） | `9339562eade76b9619a1e66a5b669c60f897f8c6` |
 | 變更檔案 | `src/mcts_engine/overlay.py`、`src/mcts_engine/trajectory.py`、`tests/test_trajectory_overlay.py`、`tests/test_trajectory_store.py` |
 
 ## 已做的決定
 
+- **雙階段防覆寫與核心 `O_CREAT | O_EXCL | O_NOFOLLOW` 目的檔獨占保留（R2）**：寫入暫存檔前先透過 `os.stat(..., dir_fd=target_dir_fd, follow_symlinks=False)`（`dir_fd` 分支）與 `os.path.lexists`（後備分支）阻擋任何既有目的項目；替換前再以核心原子 `O_CREAT | O_EXCL | O_NOFOLLOW` 建立 `0o600` 獨占佔位檔、核對 `(st_dev, st_ino)` 一致後執行 `os.replace`，`finally` 僅於 `(st_dev, st_ino)` 吻合本行程佔位檔（且後備分支確認目錄鏈未遭替換）時才清理佔位檔，澈底消除 TOCTOU 覆寫與誤刪風險。
 - **macOS 系統頂層 symlink 前綴正規化與末段 symlink 保留**：透過 `_anchor_leaf_path` 先解析父目錄前綴（相容 macOS 暫存目錄頂層系統 symlink），同時保留私密根目錄末段與詞法正規化目標本身的 symlink 身分供 `is_symlink()`、`os.lstat` 與 `O_NOFOLLOW` 檢查，確保指向公開目錄或外部目錄的 symlink 私密根一律拋出 `UnsafePrivatePath`。
-- **跨 Python 3.9／3.15 之 POSIX `dir_fd` 錨定寫入**：Python 3.9 的 `os.lstat` 未列入 `os.supports_dir_fd`，故統一採用 `os.stat(name, dir_fd=..., follow_symlinks=False)` 搭配 `os.open(..., O_RDONLY | O_DIRECTORY | O_NOFOLLOW)`（同時涵蓋 Linux `ELOOP`、macOS `ENOTDIR` 與 BSD `EMLINK`）及 `os.replace(..., src_dir_fd=..., dst_dir_fd=...)`，於 `before_open_hook` 與 `before_replace_hook` 替換競爭下均確保外部目錄零寫入、原目錄暫存檔零殘留且既有無關檔案零覆寫／零刪除；非 `dir_fd` 平台則退回 `lstat`＋`realpath` 雙重重驗後 `os.replace`。
-- **待驗證假設 A7 與 C10 優先序對齊**：確認 `schemas/trajectory.schema.json` 之 `#/$defs/branch` 為 `additionalProperties: false` 且僅允許 `node_id`、`parent_node_id`、`action_id`、`value` 四欄（剝離 `TrajectoryStep` 之 `depth` 與 `visits`），且 `_check_trajectory_semantics` 要求每筆 `rejected.parent_node_id` 必出現在 `chosen.parent_node_id`；`TrajectoryStore` 嚴格在檢查 `rejected` 是否為空之前先執行 `validate_tree_id`、`require_private_dir` 與公開樹邊界檢查。
+- **跨 Python 3.9／3.15 之 POSIX `dir_fd` 錨定寫入與後備分支雙軌覆蓋**：統一採用 `os.stat(name, dir_fd=..., follow_symlinks=False)` 搭配 `os.open(..., O_RDONLY | O_DIRECTORY | O_NOFOLLOW)` 與 `os.replace(..., src_dir_fd=..., dst_dir_fd=...)`，並於測試顯式驗證 `_supports_anchored_dir_fd -> False` 時 `_atomic_write_fallback` 之正常落盤、同名碰撞與競爭防護。
 
 ## 已驗證／未驗證
 
-- **已驗證（於 `56848093e1bdb6748e95c01790ac9cdfda601c50`）**：
+- **已驗證（於 `9339562eade76b9619a1e66a5b669c60f897f8c6`）**：
   - `PY_OLD`（Python 3.9.6）：
     - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src "$PY_OLD" -m unittest discover -s tests -p "test_trajectory_overlay.py" -v` → 3/3 `OK`。
     - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src "$PY_OLD" -m unittest discover -s tests -p "test_trajectory_store.py" -v` → 4/4 `OK`。
@@ -36,15 +37,16 @@ M8（p8，`L4 私密軌跡紀錄與落盤` 高風險獨立切片）已完成兩�
     - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src "$PY_NEW" -m unittest discover -s tests -p "test_trajectory_store.py" -v` → 4/4 `OK`。
     - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src "$PY_NEW" -m unittest discover -s tests -v` → 183/183 `OK`。
     - `PYTHONDONTWRITEBYTECODE=1 "$PY_NEW" scripts/verify_arch.py --all --require-clean-git` → `PASS`。
-  - BDD 追溯對照：
+  - 邊界與紅燈追溯核對：
+    - `git diff --name-status 0074902212739b6e3bc0d8ef2f3803be9dc29731 9339562eade76b9619a1e66a5b669c60f897f8c6` → 僅 M8 允許之 4 檔。
+    - `git diff --numstat dff37136fdb89bd63db9815667b39bc2d60ceb96 9339562eade76b9619a1e66a5b669c60f897f8c6 -- tests/` → `239 0 tests/test_trajectory_store.py`（刪除行數 `0`）。
     - Beat 1 紅燈證據：`../mcts-dual-system-records/mcts-engine-p2/red-p8.md`（於 `dff37136fdb89bd63db9815667b39bc2d60ceb96`，exit `0`，`結論：通過`）。
-    - Beat 2 指定案例部分驗收：`../mcts-dual-system-records/mcts-engine-p2/partial-run-p8-r1.md`（於 `56848093e1bdb6748e95c01790ac9cdfda601c50`，exit `3`，`結論：通過`，7 案全過）。
 - **待執行（審查與整合合併閘門）**：
-  - 由整合者對 `56848093e1bdb6748e95c01790ac9cdfda601c50` 執行獨立唯讀審查與里程碑審計，通過後 commit 紀錄分支並於整合分支 `feat/mcts-engine-p2` 執行 4.5 squash 合併與 4.6 完整 `ac_trace.py --run` 驗證。
+  - 由整合者對 `9339562eade76b9619a1e66a5b669c60f897f8c6` 執行第 2 輪獨立唯讀審查（`review-p8-r2.md`）與里程碑審計，通過後 commit 紀錄分支並於整合分支 `feat/mcts-engine-p2` 執行 4.5 squash 合併與 4.6 完整 `ac_trace.py --run` 驗證。
 
 ## 下一步
 
-1. 對受審 SHA `56848093e1bdb6748e95c01790ac9cdfda601c50` 執行第 1 輪獨立唯讀審查（`review-p8-r1.md`）。
+1. 對受審 SHA `9339562eade76b9619a1e66a5b669c60f897f8c6` 執行第 2 輪獨立唯讀審查（`review-p8-r2.md`）。
 2. 審查通過後由整合者提交紀錄分支並於整合分支執行 4.5 squash 合併與 4.6 整合驗證。
 
 ## 環境設定
@@ -65,3 +67,5 @@ M8（p8，`L4 私密軌跡紀錄與落盤` 高風險獨立切片）已完成兩�
 - `tests/test_trajectory_store.py`
 - `../mcts-dual-system-records/mcts-engine-p2/red-p8.md`
 - `../mcts-dual-system-records/mcts-engine-p2/partial-run-p8-r1.md`
+- `../mcts-dual-system-records/mcts-engine-p2/partial-run-p8-r2.md`
+- `../mcts-dual-system-records/mcts-engine-p2/review-p8-r1.md`
