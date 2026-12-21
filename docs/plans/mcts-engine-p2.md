@@ -178,12 +178,15 @@ M7、M8 只依賴 M1，可提前到 W2。刻意排在 W4，是為了維持平行
 
 單輪硬時限操作包絡線（Operational Envelope）：
 
-- 真實單調時鐘下整輪耗時 `elapsed <= per_round_ms` 之硬時限保證，適用於與架構 NFR 對齊之操作包絡線：`per_round_ms >= 20`、`len(candidates) <= 256`、`top_k <= 256`、且單一候選行動描述加既有歷史文字總量 `<= 4096` 字元（典型搜尋組態為 `per_round_ms = 2000`、`len(candidates) <= 16`、`top_k <= 8`）。
+- 真實單調時鐘下整輪耗時 `elapsed <= per_round_ms` 之硬時限保證，適用於與架構 NFR 對齊之分級操作包絡線（典型搜尋組態為 `per_round_ms = 2000`、`len(candidates) <= 16`、`top_k <= 8`）：
+  - `20ms` 極限包絡線（`per_round_ms >= 20`）：`len(goal) <= 256` 字元（且目標詞數 `<= 128`）、`len(candidates) <= 256`、`top_k <= 256`、單一候選行動描述加既有歷史文字總量 `<= 4096` 字元，且單輪候選描述加保留節點歷史總字元數（`sum(len(c.description)) + min(len(candidates), top_k) * sum(len(h))`）`<= 262144` 字元（如 `64 × 4096` 或 `256 × 1024` 字元）。
+  - `50ms` 大批次包絡線（`per_round_ms >= 50`）：`len(goal) <= 512` 字元、`len(candidates) <= 256`、`top_k <= 256`、單一候選行動描述加既有歷史文字總量 `<= 4096` 字元，單輪總字元數可達 `<= 1048576` 字元（即 `256 × 4096` 字元）。
 - 超出上述操作包絡線之極端組態（例如 `per_round_ms < 20` 搭配數百個狀態節點，或單輪上千個候選行動／巨量文字使純記憶體輸入驗證、JSON Schema 校驗與結果物件建構之不可壓縮 Python CPU 成本逼近或超過 `per_round_ms`），`ParallelEvaluator` 仍須依節點數與文字字元量估算之同步收尾成本動態提前截止遠端等待、跳過無法於期限內完成之遠端派發並標記 `timed_out=True` 安全退回 `HeuristicRules`，但不對純記憶體固定物件建構超越微秒級預算作違反物理下限之硬時限承諾。
 
 ### C8 降級（M6）
 
 - 逾時、連線錯誤、`ContractViolation` 皆切換到決定性 `HeuristicRules`。
+- `HeuristicRules` 採最小可測且單節點有界（$O(1)$）之決定性規則：違規與達標標記維持對完整歷史與步驟全文檢查（不截斷任何安全或早停訊號）；啟發式目標詞重疊加分（`Choice` 權重與 `Score` 加分）則固定作用於決定性前綴視窗（`goal[:256]` 依出現順序取最多前 `64` 個不重複目標詞、每段歷史步驟或候選描述取前 `512` 字元），禁止採用依賴候選間共用後綴替換之脆弱捷徑，確保批次備援與單筆呼叫 `HeuristicRules` 對任意文字分布 100% 數值一致。
 - 另提供本地輕量評估器 Protocol，由 `fallback.strategy` 選擇。
 - 每筆評估結果標記 `source` 為 `system1` 或 `fallback`。
 
