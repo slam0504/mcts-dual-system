@@ -1,0 +1,43 @@
+# 交接紀錄：mcts-engine-p2-p7
+
+- **一句話結論**：已完成 M7（`KEVH_L1_ENABLED` 秒級回滾與 Shadow Mode 閘門）兩拍式 TDD 實作並通過雙版本測試與架構檢查，已推送 `feat/mcts-engine-p2-p7`，最新受審候選頂端 SHA 為 `7607c9abd40827bb432dc5a970bfcde31db10d4c`。
+- **關鍵事實（最多 5 行）**：
+  1. **嚴格檔案邊界與零刪行紅轉綠**：`git diff --name-status 0074902212739b6e3bc0d8ef2f3803be9dc29731 7607c9abd40827bb432dc5a970bfcde31db10d4c` 僅含 `src/mcts_engine/rollback.py`、`src/mcts_engine/shadow.py`、`tests/test_system1_rollback.py`、`tests/test_system1_shadow.py` 4 個允許檔案；`tests/` 相對 Beat 1 紅燈 `9fae2f50d997d20ec646d48245e6f3ae59ff923d` 為零修改（`0` 刪行），且全部 `def test_*` 與 `docs/acceptance/mcts-engine-p2.tests.md` 100% 一對一吻合。
+  2. **Beat 1 紅燈證據與 trailer 驗證通過**：`verify-trailers.sh --red-commit HEAD --phase mcts-engine-p2-p7` exit `0`；`ac_trace.py --red`（`--pattern "test_*.py"`）於 `9fae2f50d997d20ec646d48245e6f3ae59ff923d` 產出 `../mcts-dual-system-records/mcts-engine-p2/red-p7.md`（結論：通過）。
+  3. **`RollbackSwitch` 與 `System1CallCounter`（C9）**：保留動態 `env` 參照不複製成靜態 `dict`（支援搜尋中途動態回滾），對 `"0"`／`" 0 "` 切為 `l2_only`，對未設定／`""`／`"1"` 維持 `configured_mode`，對任何非法值或非字串型別采 `fail-closed` 停用 L1 並記錄原因；`System1CallCounter` 以 `threading.Lock` 保護狀態，回滾後絕不呼叫底層 `client.system_one(...)` 且保留 `calls_before_rollback`、強制 `system1_calls_after_rollback == 0`。
+  4. **`ShadowGate` 與精確分箱 ECE（C9）**：`mode="shadow"` 鎖定 `FIXED_SHADOW_FLAGS`（`shadow_only=True`、`enables_l1_traffic=False`、`decision_applied=False`、`finding_c_permitted=False`）；`ece_max` 夾限 `min(ece_max, 0.05)` 並拒絕負數／`NaN`／`Inf`／`bool`；`compute_ece` 採 `Decimal` 累加等寬 `[0.0, 1.0]` 分箱避免二進位浮點誤差；`can_promote(ece, human_approved)` 須同時滿足 `ece <= ece_max` 與 `human_approved is True`，且不自動改變 `mode` 或旗標。
+  5. **雙版本驗證與推送完成**：`/usr/bin/python3`（3.9.6）與 `/opt/homebrew/bin/python3`（3.15.2）執行 M7 專項測試各 6/6 `OK`、全套測試各 182/182 `OK`、commit 後 `scripts/verify_arch.py --all --require-clean-git` 皆 `PASS`，`git status --porcelain --untracked-files=all` 全空且已推送至 `origin/feat/mcts-engine-p2-p7`。
+
+- **目前狀態**：待審查（分支：`feat/mcts-engine-p2-p7`，最新 SHA：`7607c9abd40827bb432dc5a970bfcde31db10d4c`）
+- **基準起點**：`mcts-engine-p2-base-v4`（`0074902212739b6e3bc0d8ef2f3803be9dc29731`）
+- **相關連結**：規劃書 `mcts-engine-p2-plan-v1`（`docs/plans/mcts-engine-p2.md`） ｜ 票單 `mcts-engine-p2-plan-v1` ｜ 紅燈報告 `../mcts-dual-system-records/mcts-engine-p2/red-p7.md` ｜ 部分驗收 `../mcts-dual-system-records/mcts-engine-p2/partial-run-p7-r1.md` ｜ 審查紀錄（待整合者送審）
+
+## 1. 已做的決定
+- **`RollbackSwitch` 保留原始 `Mapping` 參照**：不複製傳入之 `env` 字典，確保後續整合於搜尋迭代間動態變更 `env["KEVH_L1_ENABLED"] = "0"` 時於下一次檢查即時生效。
+- **`System1CallCounter` 僅轉傳底層簽名支援之 kwargs**：透過 `inspect.signature` 檢查底層 `client.system_one` 是否接受 `timeout` 等關鍵字參數，避免 `System1Adapter` 注入 `timeout` 時對最小 `KevClientProtocol` 實作拋出 `TypeError`。
+- **`compute_ece` 採 `Decimal` 精確累加**：避免二進位浮點數減法誤差（如 `0.85 - 0.8 = 0.050000000000000044 > 0.05`）誤判邊界校準樣本。
+
+## 2. 已驗證／未驗證
+- **已驗證**：
+  - Beat 1 紅燈 trailer：`bash /Users/eason/playground/workflow/git-branch-workflow/skill/scripts/verify-trailers.sh --red-commit HEAD --phase mcts-engine-p2-p7 --workdir /Users/eason/playground/mcts-dual-system-p7` → `OK`（紅燈 SHA：`9fae2f50d997d20ec646d48245e6f3ae59ff923d`）
+  - Beat 1 紅燈證據：`ac_trace.py --red MCTS_S07_1..MCTS_S07_6 --phase mcts-engine-p2-p7 ... --pattern "test_*.py" --report ../mcts-dual-system-records/mcts-engine-p2/red-p7.md` → exit `0`（結論：通過）
+  - Python 3.9.6（`/usr/bin/python3`）：
+    - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /usr/bin/python3 -m unittest discover -s tests -p "test_system1_rollback.py" -v` → 3/3 `OK`（受測 SHA：`7607c9abd40827bb432dc5a970bfcde31db10d4c`）
+    - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /usr/bin/python3 -m unittest discover -s tests -p "test_system1_shadow.py" -v` → 3/3 `OK`（受測 SHA：`7607c9abd40827bb432dc5a970bfcde31db10d4c`）
+    - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /usr/bin/python3 -m unittest discover -s tests -v` → 182/182 `OK`（與 `7607c9abd40827bb432dc5a970bfcde31db10d4c` 相同程式內容）
+    - `PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 scripts/verify_arch.py --all --require-clean-git` → `PASS`（受測 SHA：`7607c9abd40827bb432dc5a970bfcde31db10d4c`）
+  - Python 3.15.2（`/opt/homebrew/bin/python3`）：
+    - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /opt/homebrew/bin/python3 -m unittest discover -s tests -p "test_system1_rollback.py" -v` → 3/3 `OK`（受測 SHA：`7607c9abd40827bb432dc5a970bfcde31db10d4c`）
+    - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /opt/homebrew/bin/python3 -m unittest discover -s tests -p "test_system1_shadow.py" -v` → 3/3 `OK`（受測 SHA：`7607c9abd40827bb432dc5a970bfcde31db10d4c`）
+    - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /opt/homebrew/bin/python3 -m unittest discover -s tests -v` → 182/182 `OK`（與 `7607c9abd40827bb432dc5a970bfcde31db10d4c` 相同程式內容）
+    - `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/verify_arch.py --all --require-clean-git` → `PASS`（受測 SHA：`7607c9abd40827bb432dc5a970bfcde31db10d4c`）
+- **未驗證**：
+  - M9 完整決策引擎整合回滾（待 M9 與 `DecisionEngine` 串接後以整合測試驗證）。
+
+## 3. 下一步
+1. 整合者對 `feat/mcts-engine-p2-p7`（受審 SHA `7607c9abd40827bb432dc5a970bfcde31db10d4c`，基準 `0074902212739b6e3bc0d8ef2f3803be9dc29731`）啟動獨立唯讀審查與 `ac_trace.py --run` 驗收。
+2. 審查通過後提交 `mcts-dual-system-records` 紀錄分支，再依 `git-branch-workflow` 4.5／4.6 合併至 `feat/mcts-engine-p2` 並執行整合驗證。
+
+## 4. 環境設定（嚴禁寫入密碼或 Token）
+- 執行所有 Python 指令時必須設定 `PYTHONDONTWRITEBYTECODE=1`（勿用 `-B` 代替）並帶 `PYTHONPATH=src`。
+- 雙版本直譯器：`/usr/bin/python3`（3.9.6）與 `/opt/homebrew/bin/python3`（3.15.2）。
