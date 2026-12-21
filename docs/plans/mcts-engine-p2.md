@@ -196,6 +196,7 @@ M7、M8 只依賴 M1，可提前到 W2。刻意排在 W4，是為了維持平行
 - 未設定、空字串或 `"1"` 依 `shadow_mode.mode` 運作。
 - 其他非法值採 `fail-closed`，視同回滾並記錄原因。
 - 回滾後有效模式為 `l2_only`，`system1_calls_after_rollback == 0`，並在下一輪前 `<= 5` 秒生效。
+- `System1CallCounter` 之併發回滾邊界保證：涵蓋作業系統執行緒排程以及標準呼叫邊界追蹤／剖析交錯（`sys.settrace` 之 `call`／`line`／`return` 與 `sys.setprofile` 之 `call`／`return`／`c_call`／`c_return`）；若呼叫尚未跨入底層 `KevClientProtocol.system_one`，即使排水等待達 `drain_timeout` 上限亦須於返回前撤銷該未啟動許可。開啟逐 bytecode 單步攔截（`frame.f_trace_opcodes = True`）將執行緒人工凍結於最終呼叫指令超過 `drain_timeout` 屬除錯器強制暫停虛擬機指令流，不在執行期併發保證範圍內。
 - `ShadowGate` 的 ECE 門檻為 `min(config 值, 0.05)`。晉升建議須同時滿足 `ece <= ece_max` 與 `human_approved=True`，絕不自動把 `shadow` 切成 `active`。
 - `mode="shadow"` 下影子評估不影響搜尋決策：`decision_applied=False`、`enables_l1_traffic=False`。
 
