@@ -176,6 +176,11 @@ M7、M8 只依賴 M1，可提前到 W2。刻意排在 W4，是為了維持平行
 - 逾時時依序執行 `round_cancelled.set()` 與 `shutdown(wait=False, cancel_futures=True)`。無逾時則 `shutdown(wait=True)`。
 - 遲到的 worker 回傳值一律丟棄，只有主執行緒能更新樹、`EngineResult` 與回滾狀態。
 
+單輪硬時限操作包絡線（Operational Envelope）：
+
+- 真實單調時鐘下整輪耗時 `elapsed <= per_round_ms` 之硬時限保證，適用於與架構 NFR 對齊之操作包絡線：`per_round_ms >= 20`、`len(candidates) <= 256`、`top_k <= 256`、且單一候選行動描述加既有歷史文字總量 `<= 4096` 字元（典型搜尋組態為 `per_round_ms = 2000`、`len(candidates) <= 16`、`top_k <= 8`）。
+- 超出上述操作包絡線之極端組態（例如 `per_round_ms < 20` 搭配數百個狀態節點，或單輪上千個候選行動／巨量文字使純記憶體輸入驗證、JSON Schema 校驗與結果物件建構之不可壓縮 Python CPU 成本逼近或超過 `per_round_ms`），`ParallelEvaluator` 仍須依節點數與文字字元量估算之同步收尾成本動態提前截止遠端等待、跳過無法於期限內完成之遠端派發並標記 `timed_out=True` 安全退回 `HeuristicRules`，但不對純記憶體固定物件建構超越微秒級預算作違反物理下限之硬時限承諾。
+
 ### C8 降級（M6）
 
 - 逾時、連線錯誤、`ContractViolation` 皆切換到決定性 `HeuristicRules`。
