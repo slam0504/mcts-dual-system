@@ -8,7 +8,7 @@
   4. **非吞例外 `ast.With` 穿透收緊與正反例測試補齊**：新增 `_with_item_may_suppress_on_pass`，使 `self.subTest()`、`TemporaryDirectory()`、`open()`、`patch()` 等非吞例外／失敗記錄型 Context Manager 滿足 `can_fall_through = b_out.can_fall_through or (b_out.may_raise and any_cm_suppresses)`，同時保留 `self.assertRaises(...)` 等吞例外 CM 之可達穿透，並於 `test_bdd_trace.py` 補齊可達控制流正例與 `9a`／`9b` 反例。
   5. **雙版本驗證與推送完成**：Python 3.9.6 與 3.15.2 皆通過 `test_bdd_trace.py`（3/3 `OK`）、`verify_bdd_trace.py --root .`（`PASS: verify_bdd_trace (0 findings)`）、`test_engine_pysyntax.py`（1/1 `OK`）與 commit 後 `verify_arch.py --all --require-clean-git`（`PASS`），工作樹乾淨並已推送 `48144113e63194c4d8a210710738b7cd0bddccde`。
 
-- **目前狀態**：待 R6 獨立唯讀審查（分支：`feat/mcts-engine-p2-p11`，最新 SHA：`48144113e63194c4d8a210710738b7cd0bddccde`）
+- **目前狀態**：已完成 R6 三關卡審查（`review-p11-r6.md`）、4.5 squash 合併（`99c59fc`）與 4.6 整合驗證（`decd2ed`）
 - **基準起點**：`mcts-engine-p2-base-v7`（`f58acfefe5d52510b981c07d27325bc1d829bc3f`）
 - **相關連結**：規劃書 `mcts-engine-p2-plan-v1`（`docs/plans/mcts-engine-p2.md`） ｜ 票單 `mcts-engine-p2-plan-v1` ｜ 紅燈證據 `../mcts-dual-system-records/mcts-engine-p2/red-p11.md` ｜ R1 審查紀錄 `../mcts-dual-system-records/mcts-engine-p2/review-p11-r1.md` ｜ R2 審查紀錄 `../mcts-dual-system-records/mcts-engine-p2/review-p11-r2.md` ｜ R3 審查紀錄 `../mcts-dual-system-records/mcts-engine-p2/review-p11-r3.md` ｜ R4 審查紀錄 `../mcts-dual-system-records/mcts-engine-p2/review-p11-r4.md` ｜ R5 審查紀錄 `../mcts-dual-system-records/mcts-engine-p2/review-p11-r5.md`
 
@@ -41,8 +41,9 @@
   - Git 與遠端推送：
     - `git status --porcelain --untracked-files=all` → 空（工作樹乾淨）
     - `git push origin feat/mcts-engine-p2-p11` → 已推送 `48144113e63194c4d8a210710738b7cd0bddccde`
-- **未驗證**：
-  - 全專案全套 `unittest`、`scripts/run_dual_python.sh`、R6 獨立唯讀審查，以及整合分支 squash 合併後完整 `ac_trace.py --run` 驗收（由審查者與整合者執行）。
+- **整合與部分／完整驗收補記**：
+  - 部分驗收 `../mcts-dual-system-records/mcts-engine-p2/partial-run-p11-r6.md` 已綁定受審版本 `48144113e63194c4d8a210710738b7cd0bddccde` 執行全套 211 項測試（該報告為部分驗收，不替代合併驗收）。
+  - 整合分支 `feat/mcts-engine-p2` 已完成 4.5 squash（`99c59fc`）與 4.6 整合驗證（`decd2ed`），完整驗收報告見 `../mcts-dual-system-records/mcts-engine-p2/acceptance-run-p11.md`（仍待收尾 `v2` 零例外核准與完整無例外驗收）。
 
 ## 3. 下一步
 1. 整合者對 `feat/mcts-engine-p2-p11` 最新受審頂端 SHA `48144113e63194c4d8a210710738b7cd0bddccde`（基準 `f58acfefe5d52510b981c07d27325bc1d829bc3f`）啟動 R6 獨立唯讀審查。
