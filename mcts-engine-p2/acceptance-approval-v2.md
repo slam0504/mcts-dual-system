@@ -1,0 +1,100 @@
+# 核准紀錄：mcts-engine-p2 v2
+
+- 版本：v2
+- 前一版：v1
+- 前一版雜湊：c15e0ad7ce13b8fc8c483728deea52bca3480340
+- 規格路徑：docs/acceptance/mcts-engine-p2.md
+- 規格 commit：dc69c3632fcf39a9009db179641c81f7cbad2378
+- 規格雜湊：4deab446c5b95bd479db7a4718c5fe026c3ff2f2
+- 核准日期：2026-12-23
+- 使用者原話：「核准 v2 規格（commit dc69c36）：撤銷 MCTS_S02_1 至 MCTS_S12_6 全部 63 筆延後驗證例外，同意 docs/acceptance/mcts-engine-p2.md 全部 68 筆案例以零例外強制驗收。」
+- 核准範圍：新增 0、修改 0、移除 0、未變 68；區段變動：無
+
+## 接受的例外
+
+| 案例 ID | 例外種類 | 剩餘風險 |
+|---|---|---|
+
+## 本版差異
+
+- 摘要：新增 0、修改 0、移除 0、未變 68；區段變動：無
+
+| 異動 | 項目 | 說明 | 來源 |
+|---|---|---|---|
+
+## 指紋表
+
+| 項目 | 指紋 | 狀態 | 核准於 |
+|---|---|---|---|
+| MCTS_S01_1 | 3b9f33f64185c2538f1b1055760a80971c9ee1eb50570aa331262d7dfee38027 | 有效 | v1 |
+| MCTS_S01_2 | 300c39bd5a564b6d2f78a8ca11b8581d98dff06b24f4296845248904897d1afb | 有效 | v1 |
+| MCTS_S01_3 | a0d9470648473e4304ed653dbfa461ce315317b8bebedbb8b1718ad370b3dfb0 | 有效 | v1 |
+| MCTS_S01_4 | aff53a1390d5686e19b9846d3b93789e08a55944a018fb83636b1575b9387cbe | 有效 | v1 |
+| MCTS_S01_5 | 63e7a52646b4eaa3b45daf61a2af249f698f04e3911a2720cda51e8e4fafa45d | 有效 | v1 |
+| MCTS_S02_1 | f32dc0e77cae013d18517d109a2cfbe5dda0dd115792d3f788a0a942a94d45de | 有效 | v1 |
+| MCTS_S02_2 | e424593f0b1cb38f06b11f402b9f3abf73e4ea7863c72395edefdd8bf2de3a9f | 有效 | v1 |
+| MCTS_S02_3 | b6ed838c7a0d2e40f205c94c828f7b6135d457af039bb97e395c1cbdcae4e7fa | 有效 | v1 |
+| MCTS_S03_1 | 760718a3f64483a9d12ec4dce6033a931a4ba68b7e979f77bf7ca18e41c02500 | 有效 | v1 |
+| MCTS_S03_2 | 80e4707e4ebe04e8f5b05f9a1a175923ef2ed88ee584615c5cdd8b52109598dd | 有效 | v1 |
+| MCTS_S03_3 | 440da48a6dd609f63ab4997e6e0465610b78757fa740c54a59cd520560c2149e | 有效 | v1 |
+| MCTS_S03_4 | 2ce62b734e55151e45fd917e64d4be0ec35d6116489adf59f89ecb4c277c0020 | 有效 | v1 |
+| MCTS_S03_5 | fb4d26a5cdf54a2613e1fb65b153fb957c28807e3e16af9176d788ca8e3c1612 | 有效 | v1 |
+| MCTS_S03_6 | e8a72cc90625c33dc9fe1e8fc084b0ae330a629e56080589c448c426edd4e163 | 有效 | v1 |
+| MCTS_S03_7 | b262e3d034b2c2dcb31de0a0a37cfd68fbebf91d822ef07c397e77bd44763151 | 有效 | v1 |
+| MCTS_S04_1 | 6e44282c0321dfa1be2cfaccf9b850cd1d4be447e78bea5aecb1f37a27cb5807 | 有效 | v1 |
+| MCTS_S04_2 | 29f887e597dc83eead7713ebb75e16fdf466ebf399e4892b5526d42b924424c3 | 有效 | v1 |
+| MCTS_S04_3 | 7691d0b234c6b14c44e5c75b75ee6f440df6509a08fd05c40b6386e238171e50 | 有效 | v1 |
+| MCTS_S04_4 | e49491fcf798a7e858aa83a2183c158e30bafb6a40c837588fac345e4c861bd6 | 有效 | v1 |
+| MCTS_S04_5 | f9e7cea0ed3cefeca882b7a5ae8d8cc640ea4215dd5c1c3c75d5328770ea740d | 有效 | v1 |
+| MCTS_S04_6 | e87cd6097d685604ef29c31b3c7101a70c3812ff359bce41744b0bef8369b664 | 有效 | v1 |
+| MCTS_S05_1 | 51bc1d258c7a5227a27e448d6d612d79b1f225385dd301c6689fa222f3e89f67 | 有效 | v1 |
+| MCTS_S05_2 | 02c40a03f7c85b0953457be25b68c547fa540f27e23fd31de9d29bcfdda86a87 | 有效 | v1 |
+| MCTS_S05_3 | 2c6bfb11c36e989ef856fbfe0b5b54a6f80b9590a91c23ea272786ad8137a918 | 有效 | v1 |
+| MCTS_S05_4 | f6e34c7d3dd97e72fd80210fad1cfe12ecce719b46f20e73209d2aa240e1dc50 | 有效 | v1 |
+| MCTS_S05_5 | 9f9fac47ed73a71d9eee0389343c3476b48174208977a70265941e41bd1c5f73 | 有效 | v1 |
+| MCTS_S06_1 | 71d39f0cff8e579bc1770ecb2fd694f406f69faee8ddfb4ac71aa17f1623969d | 有效 | v1 |
+| MCTS_S06_2 | 82ab8f37786b465369ec5b4463aa2575c385e3ba9652f5f516ed0cad35e38fbd | 有效 | v1 |
+| MCTS_S06_3 | baf8d605c7b48aff40c18f723df33aa60b05fa654889034a470eb4319b0988e0 | 有效 | v1 |
+| MCTS_S06_4 | 9910ec4ab31234adc4d0b639fec36c5ced51b1f184a07365fa0adbc1fb727ef0 | 有效 | v1 |
+| MCTS_S06_5 | d120ff3741c1e2386370024f1e75dea6a2477f08ec4214194f378a5322226ab6 | 有效 | v1 |
+| MCTS_S06_6 | 3c030e95951f329f1432a93dc3f3c065d70979771d925657e182d468a3de195c | 有效 | v1 |
+| MCTS_S06_7 | 1cf52fdf7e3735ff9047baf3d8313b1ee3802575e9b820e3e2dab2979c946809 | 有效 | v1 |
+| MCTS_S07_1 | 68c1bb7b3bb970a62dfe7e410e0b72e61e4ac3b37d84beb93fe67db16a574e55 | 有效 | v1 |
+| MCTS_S07_2 | 4e1ae77e264e59a9afa8c0752069ae276b1bd8c0454692c815ff81f78ea51a3f | 有效 | v1 |
+| MCTS_S07_3 | 670d7f89370faa4b32729e39ae80552c9a91d86fad21f6f5f9ebb97351f56141 | 有效 | v1 |
+| MCTS_S07_4 | 32f2101f79a58715314c85eae2774e6ab67e0a2cc52513930a0026b70c149ea0 | 有效 | v1 |
+| MCTS_S07_5 | 967c1e345248a8d987302b56bac10716f6e6cb698b3effddb46f1cd7d63d3376 | 有效 | v1 |
+| MCTS_S07_6 | e25725756fdc47b53b1a035a37a8546740d1c1b49bdba5a30e8887f9eff93457 | 有效 | v1 |
+| MCTS_S08_1 | 4956cafe7acf0e3024c4de5e489a691d1faa6323a7c793367096e87bef253dae | 有效 | v1 |
+| MCTS_S08_2 | 1fb314af80826207ed08a73bd937b22e3ccd71b609481c3db2087b53300b7e79 | 有效 | v1 |
+| MCTS_S08_3 | be3f3cabd2f66a077201a5e71e6d02cdc367009cade4876acf4f6fccbd6a9dc7 | 有效 | v1 |
+| MCTS_S08_4 | 7da23e208e47d8acb74ce89425a40e9d9138c11998ad4451c47569dde4baec22 | 有效 | v1 |
+| MCTS_S08_5 | 9f6caeac212caa9414c37cfb354ba055cbf034c6a6af2bbd005281d725d5123f | 有效 | v1 |
+| MCTS_S08_6 | eb3a80319dcee9df022371ccfb696050b070bd46257e83a67bad70e5daf85f20 | 有效 | v1 |
+| MCTS_S08_7 | f518a5825f1fc0d09c0f4071605ffa3fac301ca84d7fe5d75b8ccf6b023584cd | 有效 | v1 |
+| MCTS_S09_1 | a3179b2cc4ceefaef36a98f6869bcf090020f75681e0fb800e4043116f0e60cb | 有效 | v1 |
+| MCTS_S09_2 | 52b725db0e0a2219108c65e44ed8b72873d8bd87fdf4cef9df8b3ae31dbd5b13 | 有效 | v1 |
+| MCTS_S09_3 | 3fd1ef1451f38a6326726aecc5d112efcf3b90e0b31e02a2d7cd3e88301d3f66 | 有效 | v1 |
+| MCTS_S09_4 | 478f4464615460faa910ea5cacd08e9122684f0c9e175c86ac879e219276e40a | 有效 | v1 |
+| MCTS_S09_5 | e871c5fb17e18f4b10697c7d9e8d7f00a6d8199e2b4c204be0810a6f55620861 | 有效 | v1 |
+| MCTS_S10_1 | 2a17489cf0c161f4a998b60a315a2fe328f1c4cf1ee97c09f52dc5c98789603a | 有效 | v1 |
+| MCTS_S10_2 | 136523034bd4e7a0e956220285a91c2cd804533b613f5e1dea5d351d36cad5ba | 有效 | v1 |
+| MCTS_S10_3 | d8a2a81ccfc2b93afd48ef410e9e78d862a1de033083bbbfc8fcd816f7389074 | 有效 | v1 |
+| MCTS_S10_4 | ed8e1780551ebc3591ed0f219a9e2340fe52c6c68d18e520f59ffec9682bc82a | 有效 | v1 |
+| MCTS_S10_5 | f991506fef482e2d7324062b3975ce8c3b31945ee400772d51437585d20be43d | 有效 | v1 |
+| MCTS_S10_6 | 40f8e487e5bb04b58124c1deff27509cbcf61d6a67b666b2a169a461fd123980 | 有效 | v1 |
+| MCTS_S10_7 | 7033678e7d769543092a476b579b101f02cc923521dfef4c3fdf4ad1e75dd73a | 有效 | v1 |
+| MCTS_S10_8 | 048a4c3310f2724387fb662ac65622c22466461f78896f006654140744bdc0ff | 有效 | v1 |
+| MCTS_S10_9 | 4c291c3b36681193d601365de75afbe7c3f09c04b6941366850f4786df9c0df4 | 有效 | v1 |
+| MCTS_S11_1 | 7a7ea9337f2f88e03766919d1576f8d622d08147989c14d344c4a474d50d513c | 有效 | v1 |
+| MCTS_S11_2 | e87effc9a2f96d00c17e89898d3de33f6a49e61d7d4597cd5700c70e0eacbb52 | 有效 | v1 |
+| MCTS_S12_1 | 0d324764df8b57cb3dbe489300a333370de0c57ca32beab51b0d92540a634e61 | 有效 | v1 |
+| MCTS_S12_2 | 4d6dbda9c29b721585ed4e52ca7ddf1a7e3807ceb8a5f5e63ae88a532812c75b | 有效 | v1 |
+| MCTS_S12_3 | c8e1f5e351a47aaa32d9d78ac2f3ee4b5426735e45bd23829a72cd28c8e062a4 | 有效 | v1 |
+| MCTS_S12_4 | 7eeaf6ad4901fa97b7e910ee39d33f47e5d49a3574e55a170f3e3434f5577af7 | 有效 | v1 |
+| MCTS_S12_5 | ea247b5a10442ee2bdde9173483957a923224c21546425b636270897bf6f2997 | 有效 | v1 |
+| MCTS_S12_6 | 8f4553896fa4def0d532a143ad679b3bd44720c1769b9ccefe0760677bffe70f | 有效 | v1 |
+| 區段：開頭 | b857361a57fa3582be638bb9a5af9c542e4d568a85b29e48650b68b68eda76e8 | 有效 | v1 |
+| 區段：案例展開檢查清單 | 9c8c06698c657fd2b56eb1b8f9dbfa546f4af27ff794c63013ab4d38bf976f31 | 有效 | v1 |
+| 區段：人工例外申請 | ee5a7cd22f00fc36baa7315e1f84824c87342c8698b20e1d7b9b4d66ae417014 | 有效 | v1 |
+| 區段：索取清單 | 08d703314c0213e6ed881f4e041c9612ac8e16ceefea3f1a8309b5625e8c901a | 有效 | v1 |
