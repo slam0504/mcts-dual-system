@@ -232,153 +232,162 @@ def _parse_manifest(
             )
         )
         return False, [], {}, set()
-    if len(manifest_files) > 1:
-        findings.append(
-            Finding(
-                code="BDD-MANIFEST-MULTIPLE",
-                path="docs/acceptance",
-                line=0,
-                message=f"expected exactly 1 *.tests.md manifest, found {len(manifest_files)}",
-            )
-        )
-        return False, [], {}, set()
-
-    manifest_path = manifest_files[0]
-    manifest_rel = manifest_path.relative_to(root).as_posix()
-    try:
-        raw_text = manifest_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        findings.append(
-            Finding(
-                code="BDD-MANIFEST-READ-ERROR",
-                path=manifest_rel,
-                line=0,
-                message=f"failed to read manifest: {exc}",
-            )
-        )
-        return False, [], {}, set()
 
     entries: List[_ManifestEntry] = []
     by_case: Dict[str, _ManifestEntry] = {}
     seen_idents: Set[str] = set()
-    fence_marker: Optional[str] = None
-    saw_header = False
+    had_read_error = False
 
-    for line_no, raw_line in enumerate(raw_text.splitlines(), start=1):
-        stripped = raw_line.strip()
-        if fence_marker is not None:
-            if stripped.startswith(fence_marker):
-                fence_marker = None
+    for manifest_path in manifest_files:
+        manifest_rel = manifest_path.relative_to(root).as_posix()
+        if manifest_path.is_symlink() or not manifest_path.is_file():
+            findings.append(
+                Finding(
+                    code="BDD-MANIFEST-READ-ERROR",
+                    path=manifest_rel,
+                    line=0,
+                    message="manifest must be a regular file (symlinks and directories are rejected)",
+                )
+            )
+            had_read_error = True
             continue
-        if stripped.startswith("```"):
-            fence_marker = "```"
-            continue
-        if stripped.startswith("~~~"):
-            fence_marker = "~~~"
-            continue
-        if not stripped.startswith("|"):
+        try:
+            raw_text = manifest_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            findings.append(
+                Finding(
+                    code="BDD-MANIFEST-READ-ERROR",
+                    path=manifest_rel,
+                    line=0,
+                    message=f"failed to read manifest: {exc}",
+                )
+            )
+            had_read_error = True
             continue
 
-        cells = _split_md_row(stripped)
-        if _is_md_separator_row(cells):
-            continue
-        first_clean = cells[0].strip("`").strip()
-        if not saw_header and first_clean == "案例 ID":
+        fence_marker: Optional[str] = None
+        saw_header = False
+        file_entries_count = 0
+
+        for line_no, raw_line in enumerate(raw_text.splitlines(), start=1):
+            stripped = raw_line.strip()
+            if fence_marker is not None:
+                if stripped.startswith(fence_marker):
+                    fence_marker = None
+                continue
+            if stripped.startswith("```"):
+                fence_marker = "```"
+                continue
+            if stripped.startswith("~~~"):
+                fence_marker = "~~~"
+                continue
+            if not stripped.startswith("|"):
+                continue
+
+            cells = _split_md_row(stripped)
+            if _is_md_separator_row(cells):
+                continue
+            first_clean = cells[0].strip("`").strip()
+            if not saw_header and first_clean == "案例 ID":
+                saw_header = True
+                continue
             saw_header = True
-            continue
-        saw_header = True
 
-        if len(cells) != 3:
-            findings.append(
-                Finding(
-                    code="BDD-MANIFEST-ROW-FORMAT",
-                    path=manifest_rel,
-                    line=line_no,
-                    message=f"expected 3 columns in manifest row, got {len(cells)}",
-                )
-            )
-            continue
-
-        case_id = cells[0].strip("`").strip()
-        test_ident = cells[1].strip("`").strip()
-        rel_source = cells[2].strip("`").strip()
-
-        if not _CASE_ID_RE.match(case_id):
-            findings.append(
-                Finding(
-                    code="BDD-MANIFEST-CASE-ID",
-                    path=manifest_rel,
-                    line=line_no,
-                    message=f"invalid case ID in manifest: {case_id!r}",
-                )
-            )
-
-        if case_id in by_case:
-            findings.append(
-                Finding(
-                    code="BDD-MANIFEST-DUP-CASE",
-                    path=manifest_rel,
-                    line=line_no,
-                    message=f"duplicate case ID in manifest: {case_id}",
-                )
-            )
-
-        if test_ident in seen_idents:
-            findings.append(
-                Finding(
-                    code="BDD-MANIFEST-DUP-IDENT",
-                    path=manifest_rel,
-                    line=line_no,
-                    message=f"duplicate test identifier {test_ident!r} for case {case_id}",
-                )
-            )
-        seen_idents.add(test_ident)
-
-        ident_match = _TEST_IDENT_RE.match(test_ident)
-        if not ident_match:
-            findings.append(
-                Finding(
-                    code="BDD-MANIFEST-IDENT-FORMAT",
-                    path=manifest_rel,
-                    line=line_no,
-                    message=f"invalid test identifier format {test_ident!r} for case {case_id}",
-                )
-            )
-        else:
-            mod_name = ident_match.group(1)
-            expected_rel = f"tests/{mod_name}.py"
-            if rel_source != expected_rel:
+            if len(cells) != 3:
                 findings.append(
                     Finding(
-                        code="BDD-MANIFEST-SOURCE-MISMATCH",
+                        code="BDD-MANIFEST-ROW-FORMAT",
                         path=manifest_rel,
                         line=line_no,
-                        message=(
-                            f"case {case_id} source {rel_source!r} does not match "
-                            f"expected {expected_rel!r}"
-                        ),
+                        message=f"expected 3 columns in manifest row, got {len(cells)}",
+                    )
+                )
+                continue
+
+            case_id = cells[0].strip("`").strip()
+            test_ident = cells[1].strip("`").strip()
+            rel_source = cells[2].strip("`").strip()
+
+            if not _CASE_ID_RE.match(case_id):
+                findings.append(
+                    Finding(
+                        code="BDD-MANIFEST-CASE-ID",
+                        path=manifest_rel,
+                        line=line_no,
+                        message=f"invalid case ID in manifest: {case_id!r}",
                     )
                 )
 
-        entry = _ManifestEntry(
-            case_id=case_id,
-            test_ident=test_ident,
-            rel_source=rel_source,
-            line=line_no,
-        )
-        entries.append(entry)
-        if case_id not in by_case:
-            by_case[case_id] = entry
+            if case_id in by_case:
+                findings.append(
+                    Finding(
+                        code="BDD-MANIFEST-DUP-CASE",
+                        path=manifest_rel,
+                        line=line_no,
+                        message=f"duplicate case ID in manifest: {case_id}",
+                    )
+                )
 
-    if not entries:
-        findings.append(
-            Finding(
-                code="BDD-MANIFEST-EMPTY",
-                path=manifest_rel,
-                line=0,
-                message="no data rows found in manifest",
+            if test_ident in seen_idents:
+                findings.append(
+                    Finding(
+                        code="BDD-MANIFEST-DUP-IDENT",
+                        path=manifest_rel,
+                        line=line_no,
+                        message=f"duplicate test identifier {test_ident!r} for case {case_id}",
+                    )
+                )
+            seen_idents.add(test_ident)
+
+            ident_match = _TEST_IDENT_RE.match(test_ident)
+            if not ident_match:
+                findings.append(
+                    Finding(
+                        code="BDD-MANIFEST-IDENT-FORMAT",
+                        path=manifest_rel,
+                        line=line_no,
+                        message=f"invalid test identifier format {test_ident!r} for case {case_id}",
+                    )
+                )
+            else:
+                mod_name = ident_match.group(1)
+                expected_rel = f"tests/{mod_name}.py"
+                if rel_source != expected_rel:
+                    findings.append(
+                        Finding(
+                            code="BDD-MANIFEST-SOURCE-MISMATCH",
+                            path=manifest_rel,
+                            line=line_no,
+                            message=(
+                                f"case {case_id} source {rel_source!r} does not match "
+                                f"expected {expected_rel!r}"
+                            ),
+                        )
+                    )
+
+            entry = _ManifestEntry(
+                case_id=case_id,
+                test_ident=test_ident,
+                rel_source=rel_source,
+                line=line_no,
             )
-        )
+            entries.append(entry)
+            file_entries_count += 1
+            if case_id not in by_case:
+                by_case[case_id] = entry
+
+        if file_entries_count == 0:
+            findings.append(
+                Finding(
+                    code="BDD-MANIFEST-EMPTY",
+                    path=manifest_rel,
+                    line=0,
+                    message="no data rows found in manifest",
+                )
+            )
+
+    if had_read_error:
+        return False, [], {}, set()
 
     return True, entries, by_case, seen_idents
 
