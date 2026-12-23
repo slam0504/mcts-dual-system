@@ -16,6 +16,7 @@ Plan-Audit-Status: reviewed
 |---|---|---|---|
 | M1 | `verify_bdd_trace.py` 多 `.tests.md` 聚合 | AC-5 | high |
 | M2 | 驗收規格 `mcts-engine-p3.md` 與使用者核准 v1 | AC-1～5（規格） | default |
+| M2.5 | 隔離 `test_bdd_trace` 多清單合成夾具檔名與前綴 | AC-5 | fast |
 | M3 | 隨包 Schema、零漂移、`save_tree` hook 補測 | AC-1 | high |
 | M4 | `setup.cfg`、wheel 離線建置與 repo 外載入 | AC-1 | high |
 | M5 | System 2 HTTP Gateway 與本地測試伺服器 | AC-2 | high |
@@ -27,7 +28,7 @@ Plan-Audit-Status: reviewed
 | M11 | 統一 CLI、README 與端到端 | AC-4 | default |
 | M12 | `v2` 零例外驗收、雙版本回歸與收尾 | AC-4、AC-5 | default |
 
-**依賴圖**：`M1 → M2 → {M3→M4 | M5→M6 | M7→M8 | M9 | M10} → M11 → M12`。其中 M9 依賴 M6，M10 依賴 M3，M8 依賴 M3 與 M7。
+**依賴圖**：`M1 → M2 → M2.5 → {M3→M4 | M5→M6 | M7→M8 | M9 | M10} → M11 → M12`。其中 M9 依賴 M6，M10 依賴 M3，M8 依賴 M3 與 M7。
 
 ## 介面契約與共用規範
 
@@ -145,9 +146,27 @@ Plan-Audit-Status: reviewed
   - `PYTHONDONTWRITEBYTECODE=1 python3 scripts/verify_bdd_trace.py --root .`
 - **對應驗收標準**：AC-1、AC-2、AC-3、AC-4、AC-5（規格涵蓋與核准鏈）
 
+### M2.5: 隔離 `test_bdd_trace` 多清單合成夾具檔名與案例前綴
+- **目標**：修正 M1 於 `tests/test_bdd_trace.py` 新增之 7 支多清單測試硬編碼使用 `mcts-engine-p3.tests.md` 與 `MCTSP3_S01_1` 的命名碰撞，改用獨立合成清單檔名（`synthetic-extra.tests.md`）與獨立合成前綴（`SYNTH_S01_1`），並於零清單測試刪除全部 `*.tests.md`，使 M3 起正式落盤 `mcts-engine-p3.tests.md` 後全套回歸互不干擾。
+- **前置依賴**：M2。
+- **子任務**：
+  - [ ] 將 `tests/test_bdd_trace.py:1178-1383` 之合成次要清單與規格檔名由 `mcts-engine-p3.tests.md`／`mcts-engine-p3.md` 改為 `synthetic-extra.tests.md`／`synthetic-extra.md`，合成案例 ID 改為 `SYNTH_S01_1`（方法名 `test_SYNTH_S01_1_loads_sample`）。
+  - [ ] 將 `test_manifest_missing_reports_error_when_no_tests_md_exists` 改為走訪刪除暫存工作區 `docs/acceptance/*.tests.md` 全部清單檔，而非僅刪除 `mcts-engine-p2.tests.md`。
+  - [ ] 驗證暫存工作區已同時存在兩份正式清單（如 `mcts-engine-p2.tests.md` 與模擬之 `mcts-engine-p3.tests.md`）時，疊加第三份合成清單、目錄／symlink 讀取錯誤及清空全部清單仍完全符合預期。
+  - [ ] 維持第 1–1177 行既有測試完全不變，所有暫存目錄繼續使用 `helpers.make_scratch_dir` 落於 `./.scratch/`。
+- **允許修改檔案**：`tests/test_bdd_trace.py`
+- **禁止修改檔案**：`scripts/**`、`src/**`、`schemas/**`、`docs/acceptance/**`、`features/**`、`pyproject.toml`、`config/**`
+- **建議 Builder Tier**：fast
+- **自動化驗收指令**：
+  - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /usr/bin/python3 -m unittest tests.test_bdd_trace tests.test_engine_pysyntax -v`
+  - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /opt/homebrew/bin/python3 -m unittest tests.test_bdd_trace tests.test_engine_pysyntax -v`
+  - `PYTHONDONTWRITEBYTECODE=1 python3 scripts/verify_bdd_trace.py --root .`
+  - `PYTHONDONTWRITEBYTECODE=1 python3 scripts/verify_arch.py --all --require-clean-git`
+- **對應驗收標準**：AC-5
+
 ### M3: 隨包 Schema、零漂移檢查與 `save_tree` hook 補測
 - **目標**：`schema_check` 能以 `importlib.resources` 載入套件內隨包 Schema，使其於 repo 外可運作；隨包 Schema 與根目錄 `schemas/*.schema.json` 的 SHA-256 零漂移；補齊 `save_tree` 與 `save_from_tree` 的 `before_write_hook` 直接測試。
-- **前置依賴**：M2。
+- **前置依賴**：M2、M2.5。
 - **子任務**：
   - [ ] 建立 `src/mcts_engine/schemas/__init__.py`（首行 `from __future__ import annotations`），以及 5 份 `src/mcts_engine/schemas/*.schema.json` 實體副本（禁止 symlink）。必須有 `__init__.py`，否則 3.9 的 `importlib.resources.files` 對 namespace package 會 `TypeError`，且 setuptools 58 的 `find:` 也不會收錄。
   - [ ] `schema_check.py`：`load_schema` 在 `schema_dir=None` 時優先走 `importlib.resources.files("mcts_engine.schemas").joinpath(name + ".schema.json").read_text(encoding="utf-8")`（3.9.6 與 3.15.2 皆零警告）。顯式傳入 `schema_dir` 時行為不變。
