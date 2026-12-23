@@ -6,10 +6,10 @@
 
 - 必驗案例 4 個（規格共 28 個案例，核准例外 24 個）：通過 4 個、未通過 0 個
 - 指令：PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 /Users/eason/playground/workflow/bdd-acceptance/tools/junit_runner.py --out {junit_dir} --pattern "test_*.py" tests
-- 開始：2026-12-24T00:29:17.285+08:00
-- 結束：2026-12-24T00:49:03.313+08:00
+- 開始：2026-12-24T01:35:54.932+08:00
+- 結束：2026-12-24T01:57:03.492+08:00
 - 測試指令結束碼：0
-- HEAD：5803943843be0178e50495f6a05defbaec9b5f62
+- HEAD：b28bcf0658f45c5719b7d9eef89d1d514e1d1b6e
 - 規格：docs/acceptance/mcts-engine-p3.md
 - 規格雜湊：db2acad884b57984493c853d3742a669ff0d2445
 - 核准紀錄版本：v1
@@ -20,7 +20,7 @@
 - ac_trace.py 所在 commit：d4d3b564e6a329065244dd87d438892330a3656e
 - ac_trace.py 位於受測工作目錄之外：是
 - 執行型態：事後回放
-- 執行目錄：/Users/eason/playground/mcts-dual-system-p5/.scratch/ac-runs/dc54a9c9
+- 執行目錄：/Users/eason/playground/mcts-dual-system-p5/.scratch/ac-runs/f08ab70e
 
 ## 未通過案例
 
@@ -90,10 +90,10 @@
     - 測試 test_system2_policy.System2PolicyTests::test_MCTSP3_S05_1_policy_generator_http_roundtrip_and_zero_stray_threads｜tests/test_system2_policy.py:39｜通過｜資料模式：fake
 - MCTSP3_S05_2｜通過｜預期：非本機明文 HTTP 或未顯式允許遠端時於連線前拒絕；收到 3xx 重導向、5xx 狀態碼或非有限數 JSON 時嚴格拋出 `ContractViolation`｜關鍵斷言：tests/test_system2_policy.py:182 # AC-ASSERT: MCTSP3_S05_2 HttpChatGateway rejects remote URLs without allow_remote=True, non-HTTPS remote URLs, 3xx redirects, HTTP 5xx, and NaN/Infinity JSON｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
     - 測試 test_system2_policy.System2PolicyTests::test_MCTSP3_S05_2_gateway_rejects_unsafe_urls_redirects_5xx_and_nonfinite_json｜tests/test_system2_policy.py:171｜通過｜資料模式：fake
-- MCTSP3_S06_1｜通過｜預期：本地伺服器精確收到 2 次請求，呼叫端成功回傳第 2 次回應解析出之合規 `Candidate` 序列｜關鍵斷言：tests/test_system2_retry.py:132 # AC-ASSERT: MCTSP3_S06_1 PolicyGenerator retries malformed content once within max_retries=1, server receives 2 requests, and valid Candidate tuple is returned｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
-    - 測試 test_system2_retry.System2RetryTests::test_MCTSP3_S06_1_recovers_when_second_attempt_within_max_retries_is_valid｜tests/test_system2_retry.py:97｜通過｜資料模式：fake
-- MCTSP3_S06_2｜通過｜預期：總請求次數不超過 `1 + max_retries` 且所有嘗試共用單一截止時限（每次扣除已耗時），超限或時限耗盡立即拋出 `ContractViolation`，絕不回傳部分結果｜關鍵斷言：tests/test_system2_retry.py:205 # AC-ASSERT: MCTSP3_S06_2 Consecutive malformed responses stop at 1 + max_retries requests and shared deadline depletion aborts retry fail-closed with ContractViolation｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
-    - 測試 test_system2_retry.System2RetryTests::test_MCTSP3_S06_2_fails_closed_on_retry_exhaustion_or_shared_deadline_depletion｜tests/test_system2_retry.py:178｜通過｜資料模式：fake
+- MCTSP3_S06_1｜通過｜預期：本地伺服器精確收到 2 次請求，呼叫端成功回傳第 2 次回應解析出之合規 `Candidate` 序列｜關鍵斷言：tests/test_system2_retry.py:133 # AC-ASSERT: MCTSP3_S06_1 PolicyGenerator retries malformed content once within max_retries=1, server receives 2 requests, and valid Candidate tuple is returned｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
+    - 測試 test_system2_retry.System2RetryTests::test_MCTSP3_S06_1_recovers_when_second_attempt_within_max_retries_is_valid｜tests/test_system2_retry.py:98｜通過｜資料模式：fake
+- MCTSP3_S06_2｜通過｜預期：總請求次數不超過 `1 + max_retries` 且所有嘗試共用單一截止時限（每次扣除已耗時），超限或時限耗盡立即拋出 `ContractViolation`，絕不回傳部分結果｜關鍵斷言：tests/test_system2_retry.py:206 # AC-ASSERT: MCTSP3_S06_2 Consecutive malformed responses stop at 1 + max_retries requests and shared deadline depletion aborts retry fail-closed with ContractViolation｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
+    - 測試 test_system2_retry.System2RetryTests::test_MCTSP3_S06_2_fails_closed_on_retry_exhaustion_or_shared_deadline_depletion｜tests/test_system2_retry.py:179｜通過｜資料模式：fake
 - MCTSP3_S07_1｜通過｜預期：合規回應時請求具低溫設定並回傳非空字串；當 `choices[0].message.content` 為空字串、純空白或缺漏欄位時拋出 `ContractViolation`｜關鍵斷言：tests/test_system2_executor.py:77 # AC-ASSERT: MCTSP3_S07_1 FinalExecutor sends low temperature and golden trajectory context, returns non-empty string, and raises ContractViolation on blank or malformed responses｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
     - 測試 test_system2_executor.System2ExecutorTests::test_MCTSP3_S07_1_final_executor_returns_answer_at_low_temp_and_rejects_blank_or_malformed｜tests/test_system2_executor.py:36｜通過｜資料模式：fake
 - MCTSP3_S07_2｜通過｜預期：環境變數注入時請求標頭正確攜帶憑證；遠端 HTTPS 目標缺環境變數時拋出 `ContractViolation`；閘道器 `repr()` 與所有失敗例外訊息均不含執行期注入之假憑證內容｜關鍵斷言：tests/test_system2_executor.py:188 # AC-ASSERT: MCTSP3_S07_2 Authorization header carries env credential without storing on gateway, remote fails closed when env missing, and repr/exceptions never leak credential｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
