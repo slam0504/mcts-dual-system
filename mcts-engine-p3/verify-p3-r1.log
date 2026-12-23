@@ -1,0 +1,55 @@
+=== Verify SHA: e22a56aab6de25a7849d038b33b0072dd54485ce ===
+
+=== Python: /usr/bin/python3 (Python 3.9.6) ===
+test_MCTSP3_S03_1_save_tree_and_save_from_tree_forward_before_write_hook_and_clean_on_error (test_package_save_tree_hook.PackageSaveTreeHookTests) ... ok
+test_MCTSP3_S02_1_packaged_and_root_schemas_zero_drift_and_detects_tampering (test_package_schema_drift.PackageSchemaDriftTests) ... ok
+test_MCTSP3_S01_1_loads_packaged_schemas_zero_warnings_and_preserves_custom_dir (test_package_schema_resources.PackageSchemaResourcesTests) ... ok
+test_MCTSP3_S01_2_loads_and_validates_in_external_cwd_subprocess (test_package_schema_resources.PackageSchemaResourcesTests) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.157s
+
+OK
+test_MCTS_S01_1_loads_valid_engine_config (tests.test_engine_config.EngineConfigTests) ... ok
+test_MCTS_S01_2_rejects_out_of_bounds_ece_and_budgets (tests.test_engine_config.EngineConfigTests) ... ok
+test_MCTS_S01_3_schema_check_matches_manifest_fixtures (tests.test_engine_config.EngineConfigTests) ... ok
+test_MCTS_S01_4_pyproject_declares_zero_runtime_dependencies (tests.test_engine_config.EngineConfigTests) ... ok
+test_MCTS_S01_5_enforces_py39_ast_and_future_annotations (tests.test_engine_pysyntax.Py39SyntaxTests) ... ok
+test_MCTS_S08_4_writes_schema_valid_chosen_rejected_trajectory_to_private_dir (tests.test_trajectory_store.TrajectoryStoreTests) ... ok
+test_MCTS_S08_5_fails_closed_when_public_or_unavailable_with_zero_files_written (tests.test_trajectory_store.TrajectoryStoreTests) ... ok
+test_MCTS_S08_6_returns_no_rejected_branches_outcome_when_unpruned (tests.test_trajectory_store.TrajectoryStoreTests) ... ok
+test_MCTS_S08_7_prevents_symlink_swap_race_during_atomic_write (tests.test_trajectory_store.TrajectoryStoreTests) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 39.728s
+
+OK
+PASS: verify_bdd_trace (0 findings)
+PASS
+
+=== Python: /opt/homebrew/bin/python3 (Python 3.15.2) ===
+test_MCTSP3_S03_1_save_tree_and_save_from_tree_forward_before_write_hook_and_clean_on_error (test_package_save_tree_hook.PackageSaveTreeHookTests.test_MCTSP3_S03_1_save_tree_and_save_from_tree_forward_before_write_hook_and_clean_on_error) ... ok
+test_MCTSP3_S02_1_packaged_and_root_schemas_zero_drift_and_detects_tampering (test_package_schema_drift.PackageSchemaDriftTests.test_MCTSP3_S02_1_packaged_and_root_schemas_zero_drift_and_detects_tampering) ... ok
+test_MCTSP3_S01_1_loads_packaged_schemas_zero_warnings_and_preserves_custom_dir (test_package_schema_resources.PackageSchemaResourcesTests.test_MCTSP3_S01_1_loads_packaged_schemas_zero_warnings_and_preserves_custom_dir) ... ok
+test_MCTSP3_S01_2_loads_and_validates_in_external_cwd_subprocess (test_package_schema_resources.PackageSchemaResourcesTests.test_MCTSP3_S01_2_loads_and_validates_in_external_cwd_subprocess) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.181s
+
+OK
+test_MCTS_S01_1_loads_valid_engine_config (tests.test_engine_config.EngineConfigTests.test_MCTS_S01_1_loads_valid_engine_config) ... ok
+test_MCTS_S01_2_rejects_out_of_bounds_ece_and_budgets (tests.test_engine_config.EngineConfigTests.test_MCTS_S01_2_rejects_out_of_bounds_ece_and_budgets) ... ok
+test_MCTS_S01_3_schema_check_matches_manifest_fixtures (tests.test_engine_config.EngineConfigTests.test_MCTS_S01_3_schema_check_matches_manifest_fixtures) ... ok
+test_MCTS_S01_4_pyproject_declares_zero_runtime_dependencies (tests.test_engine_config.EngineConfigTests.test_MCTS_S01_4_pyproject_declares_zero_runtime_dependencies) ... ok
+test_MCTS_S01_5_enforces_py39_ast_and_future_annotations (tests.test_engine_pysyntax.Py39SyntaxTests.test_MCTS_S01_5_enforces_py39_ast_and_future_annotations) ... ok
+test_MCTS_S08_4_writes_schema_valid_chosen_rejected_trajectory_to_private_dir (tests.test_trajectory_store.TrajectoryStoreTests.test_MCTS_S08_4_writes_schema_valid_chosen_rejected_trajectory_to_private_dir) ... ok
+test_MCTS_S08_5_fails_closed_when_public_or_unavailable_with_zero_files_written (tests.test_trajectory_store.TrajectoryStoreTests.test_MCTS_S08_5_fails_closed_when_public_or_unavailable_with_zero_files_written) ... ok
+test_MCTS_S08_6_returns_no_rejected_branches_outcome_when_unpruned (tests.test_trajectory_store.TrajectoryStoreTests.test_MCTS_S08_6_returns_no_rejected_branches_outcome_when_unpruned) ... ok
+test_MCTS_S08_7_prevents_symlink_swap_race_during_atomic_write (tests.test_trajectory_store.TrajectoryStoreTests.test_MCTS_S08_7_prevents_symlink_swap_race_during_atomic_write) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 25.811s
+
+OK
+PASS: verify_bdd_trace (0 findings)
+PASS
