@@ -1,0 +1,43 @@
+=== HEAD ===
+d7c4915a758e5d5917ef15794b18a67c55b350f8
+=== PY_OLD (3.9.6) ===
+test_MCTS_S12_4_verify_bdd_trace_passes_on_complete_repository (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_MCTS_S12_5_detects_missing_ac_assert_and_duplicate_or_unregistered_ids (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_MCTS_S12_6_detects_missing_or_drifted_core_feature_tag_mappings (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_manifest_missing_reports_error_when_no_tests_md_exists (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_manifest_rejects_symlink_or_directory_without_traceback (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_aggregation_passes_with_extra_spec_and_new_test_file (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_coexists_when_p3_manifest_already_present (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_detects_missing_assert_and_source_mismatch (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_rejects_duplicate_case_id_across_files (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_rejects_duplicate_test_ident_across_files (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_rejects_empty_secondary_manifest (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_MCTS_S01_5_enforces_py39_ast_and_future_annotations (tests.test_engine_pysyntax.Py39SyntaxTests) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 200.674s
+
+OK
+PASS: verify_bdd_trace (0 findings)
+PASS
+=== PY_NEW (3.15.2) ===
+test_MCTS_S12_4_verify_bdd_trace_passes_on_complete_repository (tests.test_bdd_trace.BddTraceCheckerTests.test_MCTS_S12_4_verify_bdd_trace_passes_on_complete_repository) ... ok
+test_MCTS_S12_5_detects_missing_ac_assert_and_duplicate_or_unregistered_ids (tests.test_bdd_trace.BddTraceCheckerTests.test_MCTS_S12_5_detects_missing_ac_assert_and_duplicate_or_unregistered_ids) ... ok
+test_MCTS_S12_6_detects_missing_or_drifted_core_feature_tag_mappings (tests.test_bdd_trace.BddTraceCheckerTests.test_MCTS_S12_6_detects_missing_or_drifted_core_feature_tag_mappings) ... ok
+test_manifest_missing_reports_error_when_no_tests_md_exists (tests.test_bdd_trace.BddTraceCheckerTests.test_manifest_missing_reports_error_when_no_tests_md_exists) ... ok
+test_manifest_rejects_symlink_or_directory_without_traceback (tests.test_bdd_trace.BddTraceCheckerTests.test_manifest_rejects_symlink_or_directory_without_traceback) ... ok
+test_multi_manifest_aggregation_passes_with_extra_spec_and_new_test_file (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_aggregation_passes_with_extra_spec_and_new_test_file) ... ok
+test_multi_manifest_coexists_when_p3_manifest_already_present (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_coexists_when_p3_manifest_already_present) ... ok
+test_multi_manifest_detects_missing_assert_and_source_mismatch (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_detects_missing_assert_and_source_mismatch) ... ok
+test_multi_manifest_rejects_duplicate_case_id_across_files (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_rejects_duplicate_case_id_across_files) ... ok
+test_multi_manifest_rejects_duplicate_test_ident_across_files (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_rejects_duplicate_test_ident_across_files) ... ok
+test_multi_manifest_rejects_empty_secondary_manifest (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_rejects_empty_secondary_manifest) ... ok
+test_MCTS_S01_5_enforces_py39_ast_and_future_annotations (tests.test_engine_pysyntax.Py39SyntaxTests.test_MCTS_S01_5_enforces_py39_ast_and_future_annotations) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 127.801s
+
+OK
+PASS: verify_bdd_trace (0 findings)
+PASS
+=== GIT STATUS ===
