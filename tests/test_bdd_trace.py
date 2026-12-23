@@ -1179,30 +1179,53 @@ class BddTraceCheckerTests(unittest.TestCase):
                 self.assertIn("@core:pruning-topk", proc_core_9a.stdout)
                 self.assertIn("MCTS_S10_1", proc_core_9a.stdout)
 
-    def _write_p3_sample_test(
+    def _write_sample_test(
         self,
         ws: Path,
         *,
+        rel_test_path: str = "tests/test_synthetic_sample.py",
+        class_name: str = "SyntheticSampleTests",
+        case_id: Optional[str] = None,
         include_ac_assert: bool = True,
         method_name: Optional[str] = None,
     ) -> None:
-        m_name = method_name or (
-            "test_" + "MCTSP3_" + "S01_1_loads_sample"
-        )
-        case_id = "MCTSP3_" + "S01_1"
+        resolved_case_id = case_id or ("SYNTH_" + "S01_1")
+        m_name = method_name or ("test_" + resolved_case_id + "_loads_sample")
         assert_line = (
-            f"        # AC-ASSERT: {case_id} sample package assertion\n"
+            f"        # AC-ASSERT: {resolved_case_id} sample assertion\n"
             if include_ac_assert
             else ""
         )
-        test_file = ws / "tests" / "test_package_sample.py"
+        test_file = ws / rel_test_path
         test_file.write_text(
             "from __future__ import annotations\n\n"
             "import unittest\n\n\n"
-            "class PackageSampleTests(unittest.TestCase):\n"
+            f"class {class_name}(unittest.TestCase):\n"
             f"    def {m_name}(self) -> None:\n"
             f"{assert_line}"
             "        self.assertEqual(1 + 1, 2)\n",
+            encoding="utf-8",
+        )
+
+    def _ensure_simulated_p3_manifest(self, ws: Path) -> None:
+        p3_manifest = ws / "docs" / "acceptance" / "mcts-engine-p3.tests.md"
+        if p3_manifest.exists():
+            return
+        p3_case_id = "MCTSP3_" + "S01_1"
+        p3_method_name = "test_" + p3_case_id + "_loads_sample"
+        self._write_sample_test(
+            ws,
+            rel_test_path="tests/test_package_sim.py",
+            class_name="PackageSimTests",
+            case_id=p3_case_id,
+            include_ac_assert=True,
+            method_name=p3_method_name,
+        )
+        p3_manifest.write_text(
+            "# 測試清單：Phase 3 模擬正式清單\n\n"
+            "| 案例 ID | 測試識別 | 原始檔 |\n"
+            "|---|---|---|\n"
+            f"| {p3_case_id} | test_package_sim.PackageSimTests::{p3_method_name} | tests/test_package_sim.py |\n",
             encoding="utf-8",
         )
 
@@ -1222,18 +1245,18 @@ class BddTraceCheckerTests(unittest.TestCase):
     ) -> None:
         tmp_dir = self._new_scratch_dir("bdd-multi-pass-")
         ws = _copy_trace_workspace(tmp_dir / "multi_pass")
-        self._write_p3_sample_test(ws, include_ac_assert=True)
-        case_id = "MCTSP3_" + "S01_1"
-        method_name = "test_" + "MCTSP3_" + "S01_1_loads_sample"
-        (ws / "docs" / "acceptance" / "mcts-engine-p3.md").write_text(
-            "# Extra Phase 3 Acceptance Spec\n\n- Pending scenarios allowed.\n",
+        self._write_sample_test(ws, include_ac_assert=True)
+        case_id = "SYNTH_" + "S01_1"
+        method_name = "test_" + "SYNTH_" + "S01_1_loads_sample"
+        (ws / "docs" / "acceptance" / "synthetic-extra.md").write_text(
+            "# Extra Synthetic Acceptance Spec\n\n- Pending scenarios allowed.\n",
             encoding="utf-8",
         )
-        (ws / "docs" / "acceptance" / "mcts-engine-p3.tests.md").write_text(
-            "# 測試清單：Phase 3 範例\n\n"
+        (ws / "docs" / "acceptance" / "synthetic-extra.tests.md").write_text(
+            "# 測試清單：合成額外清單\n\n"
             "| 案例 ID | 測試識別 | 原始檔 |\n"
             "|---|---|---|\n"
-            f"| {case_id} | test_package_sample.PackageSampleTests::{method_name} | tests/test_package_sample.py |\n",
+            f"| {case_id} | test_synthetic_sample.SyntheticSampleTests::{method_name} | tests/test_synthetic_sample.py |\n",
             encoding="utf-8",
         )
         proc = _run_cli(["--root", str(ws)])
@@ -1244,33 +1267,33 @@ class BddTraceCheckerTests(unittest.TestCase):
     def test_multi_manifest_rejects_duplicate_case_id_across_files(self) -> None:
         tmp_dir = self._new_scratch_dir("bdd-multi-dup-case-")
         ws = _copy_trace_workspace(tmp_dir / "dup_case_cross")
-        self._write_p3_sample_test(
+        self._write_sample_test(
             ws,
             include_ac_assert=False,
             method_name="test_duplicate_case_target",
         )
         dup_case = "MCTS_" + "S01_1"
-        (ws / "docs" / "acceptance" / "mcts-engine-p3.tests.md").write_text(
+        (ws / "docs" / "acceptance" / "synthetic-extra.tests.md").write_text(
             "| 案例 ID | 測試識別 | 原始檔 |\n"
             "|---|---|---|\n"
-            f"| {dup_case} | test_package_sample.PackageSampleTests::test_duplicate_case_target | tests/test_package_sample.py |\n",
+            f"| {dup_case} | test_synthetic_sample.SyntheticSampleTests::test_duplicate_case_target | tests/test_synthetic_sample.py |\n",
             encoding="utf-8",
         )
         proc = _run_cli(["--root", str(ws)])
         self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
         self.assertIn("BDD-MANIFEST-DUP-CASE", proc.stdout)
-        self.assertIn("docs/acceptance/mcts-engine-p3.tests.md", proc.stdout)
+        self.assertIn("docs/acceptance/synthetic-extra.tests.md", proc.stdout)
 
     def test_multi_manifest_rejects_duplicate_test_ident_across_files(self) -> None:
         tmp_dir = self._new_scratch_dir("bdd-multi-dup-ident-")
         ws = _copy_trace_workspace(tmp_dir / "dup_ident_cross")
-        new_case = "MCTSP3_" + "S01_1"
+        new_case = "SYNTH_" + "S01_1"
         existing_ident = (
             "test_engine_config.EngineConfigTests::"
             "test_" + "MCTS_" + "S01_1_loads_valid_engine_config"
         )
-        (ws / "docs" / "acceptance" / "mcts-engine-p3.tests.md").write_text(
+        (ws / "docs" / "acceptance" / "synthetic-extra.tests.md").write_text(
             "| 案例 ID | 測試識別 | 原始檔 |\n"
             "|---|---|---|\n"
             f"| {new_case} | {existing_ident} | tests/test_engine_config.py |\n",
@@ -1280,12 +1303,12 @@ class BddTraceCheckerTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
         self.assertIn("BDD-MANIFEST-DUP-IDENT", proc.stdout)
-        self.assertIn("docs/acceptance/mcts-engine-p3.tests.md", proc.stdout)
+        self.assertIn("docs/acceptance/synthetic-extra.tests.md", proc.stdout)
 
     def test_multi_manifest_rejects_empty_secondary_manifest(self) -> None:
         tmp_dir = self._new_scratch_dir("bdd-multi-empty-")
         ws = _copy_trace_workspace(tmp_dir / "empty_secondary")
-        (ws / "docs" / "acceptance" / "mcts-engine-p3.tests.md").write_text(
+        (ws / "docs" / "acceptance" / "synthetic-extra.tests.md").write_text(
             "# 空清單\n\n| 案例 ID | 測試識別 | 原始檔 |\n|---|---|---|\n",
             encoding="utf-8",
         )
@@ -1293,21 +1316,21 @@ class BddTraceCheckerTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
         self.assertIn("BDD-MANIFEST-EMPTY", proc.stdout)
-        self.assertIn("docs/acceptance/mcts-engine-p3.tests.md", proc.stdout)
+        self.assertIn("docs/acceptance/synthetic-extra.tests.md", proc.stdout)
 
     def test_multi_manifest_detects_missing_assert_and_source_mismatch(self) -> None:
         tmp_base = self._new_scratch_dir("bdd-multi-assert-")
-        case_id = "MCTSP3_" + "S01_1"
-        method_name = "test_" + "MCTSP3_" + "S01_1_loads_sample"
+        case_id = "SYNTH_" + "S01_1"
+        method_name = "test_" + "SYNTH_" + "S01_1_loads_sample"
 
         ws_missing = _copy_trace_workspace(tmp_base / "missing_assert")
-        self._write_p3_sample_test(ws_missing, include_ac_assert=False)
+        self._write_sample_test(ws_missing, include_ac_assert=False)
         (
-            ws_missing / "docs" / "acceptance" / "mcts-engine-p3.tests.md"
+            ws_missing / "docs" / "acceptance" / "synthetic-extra.tests.md"
         ).write_text(
             "| 案例 ID | 測試識別 | 原始檔 |\n"
             "|---|---|---|\n"
-            f"| {case_id} | test_package_sample.PackageSampleTests::{method_name} | tests/test_package_sample.py |\n",
+            f"| {case_id} | test_synthetic_sample.SyntheticSampleTests::{method_name} | tests/test_synthetic_sample.py |\n",
             encoding="utf-8",
         )
         proc_missing = _run_cli(["--root", str(ws_missing)])
@@ -1319,13 +1342,13 @@ class BddTraceCheckerTests(unittest.TestCase):
         self.assertIn(case_id, proc_missing.stdout)
 
         ws_mismatch = _copy_trace_workspace(tmp_base / "source_mismatch")
-        self._write_p3_sample_test(ws_mismatch, include_ac_assert=True)
+        self._write_sample_test(ws_mismatch, include_ac_assert=True)
         (
-            ws_mismatch / "docs" / "acceptance" / "mcts-engine-p3.tests.md"
+            ws_mismatch / "docs" / "acceptance" / "synthetic-extra.tests.md"
         ).write_text(
             "| 案例 ID | 測試識別 | 原始檔 |\n"
             "|---|---|---|\n"
-            f"| {case_id} | test_package_sample.PackageSampleTests::{method_name} | tests/test_wrong_source.py |\n",
+            f"| {case_id} | test_synthetic_sample.SyntheticSampleTests::{method_name} | tests/test_wrong_source.py |\n",
             encoding="utf-8",
         )
         proc_mismatch = _run_cli(["--root", str(ws_mismatch)])
@@ -1337,13 +1360,16 @@ class BddTraceCheckerTests(unittest.TestCase):
         self.assertNotIn("Traceback", proc_mismatch.stderr)
         self.assertIn("BDD-MANIFEST-SOURCE-MISMATCH", proc_mismatch.stdout)
         self.assertIn(
-            "docs/acceptance/mcts-engine-p3.tests.md", proc_mismatch.stdout
+            "docs/acceptance/synthetic-extra.tests.md", proc_mismatch.stdout
         )
 
     def test_manifest_missing_reports_error_when_no_tests_md_exists(self) -> None:
         tmp_dir = self._new_scratch_dir("bdd-multi-missing-")
         ws = _copy_trace_workspace(tmp_dir / "zero_manifests")
-        (ws / "docs" / "acceptance" / "mcts-engine-p2.tests.md").unlink()
+        removed = list((ws / "docs" / "acceptance").glob("*.tests.md"))
+        self.assertGreaterEqual(len(removed), 1)
+        for manifest_path in removed:
+            manifest_path.unlink()
         proc = _run_cli(["--root", str(ws)])
         self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
@@ -1353,14 +1379,14 @@ class BddTraceCheckerTests(unittest.TestCase):
         tmp_base = self._new_scratch_dir("bdd-multi-read-err-")
 
         ws_dir = _copy_trace_workspace(tmp_base / "manifest_is_dir")
-        (ws_dir / "docs" / "acceptance" / "mcts-engine-p3.tests.md").mkdir()
+        (ws_dir / "docs" / "acceptance" / "synthetic-extra.tests.md").mkdir()
         proc_dir = _run_cli(["--root", str(ws_dir)])
         self.assertEqual(
             proc_dir.returncode, 1, msg=proc_dir.stdout + proc_dir.stderr
         )
         self.assertNotIn("Traceback", proc_dir.stderr)
         self.assertIn("BDD-MANIFEST-READ-ERROR", proc_dir.stdout)
-        self.assertIn("docs/acceptance/mcts-engine-p3.tests.md", proc_dir.stdout)
+        self.assertIn("docs/acceptance/synthetic-extra.tests.md", proc_dir.stdout)
         self.assertNotIn("BDD-UNREGISTERED-AC-ASSERT", proc_dir.stdout)
 
         ws_sym = _copy_trace_workspace(tmp_base / "manifest_is_symlink")
@@ -1370,7 +1396,7 @@ class BddTraceCheckerTests(unittest.TestCase):
             encoding="utf-8",
         )
         (
-            ws_sym / "docs" / "acceptance" / "mcts-engine-p3.tests.md"
+            ws_sym / "docs" / "acceptance" / "synthetic-extra.tests.md"
         ).symlink_to(outside_target)
         proc_sym = _run_cli(["--root", str(ws_sym)])
         self.assertEqual(
@@ -1378,8 +1404,74 @@ class BddTraceCheckerTests(unittest.TestCase):
         )
         self.assertNotIn("Traceback", proc_sym.stderr)
         self.assertIn("BDD-MANIFEST-READ-ERROR", proc_sym.stdout)
-        self.assertIn("docs/acceptance/mcts-engine-p3.tests.md", proc_sym.stdout)
+        self.assertIn("docs/acceptance/synthetic-extra.tests.md", proc_sym.stdout)
         self.assertNotIn("BDD-UNREGISTERED-AC-ASSERT", proc_sym.stdout)
+
+    def test_multi_manifest_coexists_when_p3_manifest_already_present(self) -> None:
+        tmp_base = self._new_scratch_dir("bdd-multi-coexist-")
+        synth_case_id = "SYNTH_" + "S01_1"
+        synth_method_name = "test_" + synth_case_id + "_loads_sample"
+
+        ws_pass = _copy_trace_workspace(tmp_base / "coexist_pass")
+        self._ensure_simulated_p3_manifest(ws_pass)
+        self._write_sample_test(ws_pass, include_ac_assert=True)
+        (ws_pass / "docs" / "acceptance" / "synthetic-extra.tests.md").write_text(
+            "# 測試清單：合成額外清單\n\n"
+            "| 案例 ID | 測試識別 | 原始檔 |\n"
+            "|---|---|---|\n"
+            f"| {synth_case_id} | test_synthetic_sample.SyntheticSampleTests::{synth_method_name} | tests/test_synthetic_sample.py |\n",
+            encoding="utf-8",
+        )
+        proc_pass = _run_cli(["--root", str(ws_pass)])
+        self.assertEqual(
+            proc_pass.returncode, 0, msg=proc_pass.stdout + proc_pass.stderr
+        )
+        self.assertEqual(proc_pass.stderr, "")
+        self.assertIn("0 findings", proc_pass.stdout)
+
+        ws_dir = _copy_trace_workspace(tmp_base / "coexist_dir")
+        self._ensure_simulated_p3_manifest(ws_dir)
+        (ws_dir / "docs" / "acceptance" / "synthetic-extra.tests.md").mkdir()
+        proc_dir = _run_cli(["--root", str(ws_dir)])
+        self.assertEqual(
+            proc_dir.returncode, 1, msg=proc_dir.stdout + proc_dir.stderr
+        )
+        self.assertNotIn("Traceback", proc_dir.stderr)
+        self.assertIn("BDD-MANIFEST-READ-ERROR", proc_dir.stdout)
+        self.assertIn("docs/acceptance/synthetic-extra.tests.md", proc_dir.stdout)
+        self.assertNotIn("BDD-UNREGISTERED-AC-ASSERT", proc_dir.stdout)
+
+        ws_sym = _copy_trace_workspace(tmp_base / "coexist_sym")
+        self._ensure_simulated_p3_manifest(ws_sym)
+        outside_target = tmp_base / "coexist_outside.tests.md"
+        outside_target.write_text(
+            "| 案例 ID | 測試識別 | 原始檔 |\n|---|---|---|\n",
+            encoding="utf-8",
+        )
+        (
+            ws_sym / "docs" / "acceptance" / "synthetic-extra.tests.md"
+        ).symlink_to(outside_target)
+        proc_sym = _run_cli(["--root", str(ws_sym)])
+        self.assertEqual(
+            proc_sym.returncode, 1, msg=proc_sym.stdout + proc_sym.stderr
+        )
+        self.assertNotIn("Traceback", proc_sym.stderr)
+        self.assertIn("BDD-MANIFEST-READ-ERROR", proc_sym.stdout)
+        self.assertIn("docs/acceptance/synthetic-extra.tests.md", proc_sym.stdout)
+        self.assertNotIn("BDD-UNREGISTERED-AC-ASSERT", proc_sym.stdout)
+
+        ws_zero = _copy_trace_workspace(tmp_base / "coexist_zero")
+        self._ensure_simulated_p3_manifest(ws_zero)
+        removed = list((ws_zero / "docs" / "acceptance").glob("*.tests.md"))
+        self.assertGreaterEqual(len(removed), 2)
+        for manifest_path in removed:
+            manifest_path.unlink()
+        proc_zero = _run_cli(["--root", str(ws_zero)])
+        self.assertEqual(
+            proc_zero.returncode, 1, msg=proc_zero.stdout + proc_zero.stderr
+        )
+        self.assertNotIn("Traceback", proc_zero.stderr)
+        self.assertIn("BDD-MANIFEST-MISSING", proc_zero.stdout)
 
 
 if __name__ == "__main__":
