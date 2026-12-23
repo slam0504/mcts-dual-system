@@ -1,0 +1,81 @@
+=== HEAD ===
+5973bb00e9487ae7d4e7b7e6c5f48566b76ec277
+=== PY_OLD (3.9.6) ===
+test_MCTS_S12_4_verify_bdd_trace_passes_on_complete_repository (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_MCTS_S12_5_detects_missing_ac_assert_and_duplicate_or_unregistered_ids (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_MCTS_S12_6_detects_missing_or_drifted_core_feature_tag_mappings (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_manifest_missing_reports_error_when_no_tests_md_exists (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_manifest_rejects_symlink_or_directory_without_traceback (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_aggregation_passes_with_extra_spec_and_new_test_file (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_detects_missing_assert_and_source_mismatch (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_rejects_duplicate_case_id_across_files (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_rejects_duplicate_test_ident_across_files (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_multi_manifest_rejects_empty_secondary_manifest (tests.test_bdd_trace.BddTraceCheckerTests) ... ok
+test_MCTS_S01_5_enforces_py39_ast_and_future_annotations (tests.test_engine_pysyntax.Py39SyntaxTests) ... ok
+test_all_python_files_start_with_future_annotations (tests.test_common.CommonTests) ... ok
+test_cleanup_scratch_dir_preserves_preexisting_empty_scratch (tests.test_common.CommonTests) ... ok
+test_cleanup_scratch_dir_rejects_unowned_dirs_and_symlinks (tests.test_common.CommonTests) ... ok
+test_copy_repo_to_scratch_excludes_private_and_remember (tests.test_common.CommonTests) ... ok
+test_copy_repo_to_scratch_skips_symlinks_to_prevent_external_writes (tests.test_common.CommonTests) ... ok
+test_enumeration_differences_for_forced_private_ignore_and_remnants (tests.test_common.CommonTests) ... ok
+test_finding_is_frozen_dataclass (tests.test_common.CommonTests) ... ok
+test_git_is_dirty_ignores_show_untracked_files_no (tests.test_common.CommonTests) ... ok
+test_git_is_dirty_transitions (tests.test_common.CommonTests) ... ok
+test_gitignore_read_permission_error_propagates (tests.test_common.CommonTests) ... ok
+test_is_git_repo_raises_when_dot_git_exists_but_git_execution_fails (tests.test_common.CommonTests) ... ok
+test_list_git_tracked_files_preserves_backslashes_without_collision (tests.test_common.CommonTests) ... ok
+test_list_git_tracked_files_raises_on_git_error (tests.test_common.CommonTests) ... ok
+test_load_json_never_returns_or_leaks_absolute_paths (tests.test_common.CommonTests) ... ok
+test_load_json_valid_missing_and_malformed (tests.test_common.CommonTests) ... ok
+test_non_git_dir_returns_empty_tracked_files (tests.test_common.CommonTests) ... ok
+test_os_walk_permission_error_propagates_instead_of_silently_skipping (tests.test_common.CommonTests) ... ok
+test_public_boundary_patterns_and_zero_hits_on_m1_files (tests.test_common.CommonTests) ... ok
+test_temp_git_repo_enforces_generic_author_and_committer_against_caller_env (tests.test_common.CommonTests) ... ok
+test_worktree_dot_git_pointer_file_excluded (tests.test_common.CommonTests) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 200.324s
+
+OK
+PASS: verify_bdd_trace (0 findings)
+PASS
+=== PY_NEW (3.15.2) ===
+test_MCTS_S12_4_verify_bdd_trace_passes_on_complete_repository (tests.test_bdd_trace.BddTraceCheckerTests.test_MCTS_S12_4_verify_bdd_trace_passes_on_complete_repository) ... ok
+test_MCTS_S12_5_detects_missing_ac_assert_and_duplicate_or_unregistered_ids (tests.test_bdd_trace.BddTraceCheckerTests.test_MCTS_S12_5_detects_missing_ac_assert_and_duplicate_or_unregistered_ids) ... ok
+test_MCTS_S12_6_detects_missing_or_drifted_core_feature_tag_mappings (tests.test_bdd_trace.BddTraceCheckerTests.test_MCTS_S12_6_detects_missing_or_drifted_core_feature_tag_mappings) ... ok
+test_manifest_missing_reports_error_when_no_tests_md_exists (tests.test_bdd_trace.BddTraceCheckerTests.test_manifest_missing_reports_error_when_no_tests_md_exists) ... ok
+test_manifest_rejects_symlink_or_directory_without_traceback (tests.test_bdd_trace.BddTraceCheckerTests.test_manifest_rejects_symlink_or_directory_without_traceback) ... ok
+test_multi_manifest_aggregation_passes_with_extra_spec_and_new_test_file (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_aggregation_passes_with_extra_spec_and_new_test_file) ... ok
+test_multi_manifest_detects_missing_assert_and_source_mismatch (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_detects_missing_assert_and_source_mismatch) ... ok
+test_multi_manifest_rejects_duplicate_case_id_across_files (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_rejects_duplicate_case_id_across_files) ... ok
+test_multi_manifest_rejects_duplicate_test_ident_across_files (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_rejects_duplicate_test_ident_across_files) ... ok
+test_multi_manifest_rejects_empty_secondary_manifest (tests.test_bdd_trace.BddTraceCheckerTests.test_multi_manifest_rejects_empty_secondary_manifest) ... ok
+test_MCTS_S01_5_enforces_py39_ast_and_future_annotations (tests.test_engine_pysyntax.Py39SyntaxTests.test_MCTS_S01_5_enforces_py39_ast_and_future_annotations) ... ok
+test_all_python_files_start_with_future_annotations (tests.test_common.CommonTests.test_all_python_files_start_with_future_annotations) ... ok
+test_cleanup_scratch_dir_preserves_preexisting_empty_scratch (tests.test_common.CommonTests.test_cleanup_scratch_dir_preserves_preexisting_empty_scratch) ... ok
+test_cleanup_scratch_dir_rejects_unowned_dirs_and_symlinks (tests.test_common.CommonTests.test_cleanup_scratch_dir_rejects_unowned_dirs_and_symlinks) ... ok
+test_copy_repo_to_scratch_excludes_private_and_remember (tests.test_common.CommonTests.test_copy_repo_to_scratch_excludes_private_and_remember) ... ok
+test_copy_repo_to_scratch_skips_symlinks_to_prevent_external_writes (tests.test_common.CommonTests.test_copy_repo_to_scratch_skips_symlinks_to_prevent_external_writes) ... ok
+test_enumeration_differences_for_forced_private_ignore_and_remnants (tests.test_common.CommonTests.test_enumeration_differences_for_forced_private_ignore_and_remnants) ... ok
+test_finding_is_frozen_dataclass (tests.test_common.CommonTests.test_finding_is_frozen_dataclass) ... ok
+test_git_is_dirty_ignores_show_untracked_files_no (tests.test_common.CommonTests.test_git_is_dirty_ignores_show_untracked_files_no) ... ok
+test_git_is_dirty_transitions (tests.test_common.CommonTests.test_git_is_dirty_transitions) ... ok
+test_gitignore_read_permission_error_propagates (tests.test_common.CommonTests.test_gitignore_read_permission_error_propagates) ... ok
+test_is_git_repo_raises_when_dot_git_exists_but_git_execution_fails (tests.test_common.CommonTests.test_is_git_repo_raises_when_dot_git_exists_but_git_execution_fails) ... ok
+test_list_git_tracked_files_preserves_backslashes_without_collision (tests.test_common.CommonTests.test_list_git_tracked_files_preserves_backslashes_without_collision) ... ok
+test_list_git_tracked_files_raises_on_git_error (tests.test_common.CommonTests.test_list_git_tracked_files_raises_on_git_error) ... ok
+test_load_json_never_returns_or_leaks_absolute_paths (tests.test_common.CommonTests.test_load_json_never_returns_or_leaks_absolute_paths) ... ok
+test_load_json_valid_missing_and_malformed (tests.test_common.CommonTests.test_load_json_valid_missing_and_malformed) ... ok
+test_non_git_dir_returns_empty_tracked_files (tests.test_common.CommonTests.test_non_git_dir_returns_empty_tracked_files) ... ok
+test_os_walk_permission_error_propagates_instead_of_silently_skipping (tests.test_common.CommonTests.test_os_walk_permission_error_propagates_instead_of_silently_skipping) ... ok
+test_public_boundary_patterns_and_zero_hits_on_m1_files (tests.test_common.CommonTests.test_public_boundary_patterns_and_zero_hits_on_m1_files) ... ok
+test_temp_git_repo_enforces_generic_author_and_committer_against_caller_env (tests.test_common.CommonTests.test_temp_git_repo_enforces_generic_author_and_committer_against_caller_env) ... ok
+test_worktree_dot_git_pointer_file_excluded (tests.test_common.CommonTests.test_worktree_dot_git_pointer_file_excluded) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 125.055s
+
+OK
+PASS: verify_bdd_trace (0 findings)
+PASS
+=== GIT STATUS ===
