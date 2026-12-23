@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import importlib.resources as importlib_resources
 import json
 import math
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -440,31 +442,61 @@ def _strict_json_loads(raw_text: str, source_label: str) -> Any:
     return parsed
 
 
+def _is_symlink_resource(resource: Any) -> bool:
+    try:
+        fs_path = Path(os.fspath(resource))
+    except TypeError:
+        return False
+    return fs_path.is_symlink()
+
+
+def _read_packaged_schema_text(filename: str) -> str:
+    try:
+        pkg_files = importlib_resources.files("mcts_engine.schemas")
+        resource = pkg_files.joinpath(filename)
+    except (FileNotFoundError, ModuleNotFoundError, TypeError, AttributeError, OSError) as exc:
+        raise ContractViolation(f"schema file unavailable: {filename}") from exc
+
+    if _is_symlink_resource(pkg_files) or _is_symlink_resource(resource):
+        raise ContractViolation(f"schema file unavailable: {filename}")
+
+    try:
+        if not resource.is_file():
+            raise ContractViolation(f"schema file unavailable: {filename}")
+        return resource.read_text(encoding="utf-8")
+    except ContractViolation:
+        raise
+    except (FileNotFoundError, ModuleNotFoundError, TypeError, OSError, UnicodeDecodeError) as exc:
+        raise ContractViolation(f"failed to read schema {filename}: {exc}") from exc
+
+
 def load_schema(schema_name: str, schema_dir: Optional[Path] = None) -> Dict[str, Any]:
-    """Load and validate a named JSON Schema from schema_dir (or default schema directory)."""
+    """Load and validate a named JSON Schema from schema_dir (or packaged resources)."""
     if not isinstance(schema_name, str) or not schema_name.strip():
         raise ContractViolation("schema_name must be a non-empty string")
     clean_name = schema_name[:-12] if schema_name.endswith(".schema.json") else schema_name
     if "/" in clean_name or "\\" in clean_name or ".." in clean_name:
         raise ContractViolation(f"invalid schema name: {schema_name!r}")
 
-    base_dir = schema_dir if schema_dir is not None else default_schema_dir()
-    schema_path = base_dir / f"{clean_name}.schema.json"
-    if schema_path.is_symlink() or not schema_path.is_file():
-        raise ContractViolation(f"schema file unavailable: {schema_path.name}")
+    filename = f"{clean_name}.schema.json"
+    if schema_dir is not None:
+        schema_path = schema_dir / filename
+        if schema_path.is_symlink() or not schema_path.is_file():
+            raise ContractViolation(f"schema file unavailable: {schema_path.name}")
+        try:
+            raw_text = schema_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ContractViolation(f"failed to read schema {schema_path.name}: {exc}") from exc
+    else:
+        raw_text = _read_packaged_schema_text(filename)
 
-    try:
-        raw_text = schema_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        raise ContractViolation(f"failed to read schema {schema_path.name}: {exc}") from exc
-
-    parsed = _strict_json_loads(raw_text, schema_path.name)
+    parsed = _strict_json_loads(raw_text, filename)
     if not isinstance(parsed, dict):
-        raise ContractViolation(f"schema root must be a JSON object: {schema_path.name}")
+        raise ContractViolation(f"schema root must be a JSON object: {filename}")
 
     issues = check_schema_definition(parsed)
     if issues:
-        raise ContractViolation(f"invalid schema {schema_path.name}: {'; '.join(issues)}")
+        raise ContractViolation(f"invalid schema {filename}: {'; '.join(issues)}")
     return parsed
 
 

@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcts-dual-system.local/schemas/trajectory.schema.json",
+  "title": "DPO and Expert Iteration Trajectory",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "trajectory_id",
+    "storage_mode",
+    "synthetic",
+    "chosen",
+    "rejected",
+    "golden_trajectory"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "trajectory_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "storage_mode": {
+      "type": "string",
+      "enum": [
+        "private",
+        "public_sample"
+      ]
+    },
+    "synthetic": {
+      "type": "boolean"
+    },
+    "tree_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "chosen": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/branch"
+      }
+    },
+    "rejected": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/branch"
+      }
+    },
+    "golden_trajectory": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "if": {
+    "required": [
+      "storage_mode"
+    ],
+    "properties": {
+      "storage_mode": {
+        "const": "public_sample"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "synthetic"
+    ],
+    "properties": {
+      "synthetic": {
+        "const": true
+      }
+    }
+  },
+  "$defs": {
+    "branch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "parent_node_id",
+        "action_id",
+        "value"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent_node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}
