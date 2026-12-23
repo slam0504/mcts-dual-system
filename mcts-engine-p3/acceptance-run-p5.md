@@ -6,10 +6,10 @@
 
 - 必驗案例 4 個（規格共 28 個案例，核准例外 24 個）：通過 4 個、未通過 0 個
 - 指令：PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 /Users/eason/playground/workflow/bdd-acceptance/tools/junit_runner.py --out {junit_dir} --pattern "test_*.py" tests
-- 開始：2026-12-24T01:35:54.932+08:00
-- 結束：2026-12-24T01:57:03.492+08:00
+- 開始：2026-12-24T02:37:07.548+08:00
+- 結束：2026-12-24T02:53:40.308+08:00
 - 測試指令結束碼：0
-- HEAD：b28bcf0658f45c5719b7d9eef89d1d514e1d1b6e
+- HEAD：d6e0bdd83345af3d17ae4de596940c1138e597ab
 - 規格：docs/acceptance/mcts-engine-p3.md
 - 規格雜湊：db2acad884b57984493c853d3742a669ff0d2445
 - 核准紀錄版本：v1
@@ -20,7 +20,7 @@
 - ac_trace.py 所在 commit：d4d3b564e6a329065244dd87d438892330a3656e
 - ac_trace.py 位於受測工作目錄之外：是
 - 執行型態：事後回放
-- 執行目錄：/Users/eason/playground/mcts-dual-system-p5/.scratch/ac-runs/f08ab70e
+- 執行目錄：/Users/eason/playground/mcts-dual-system-p5/.scratch/ac-runs/bd97e275
 
 ## 未通過案例
 
