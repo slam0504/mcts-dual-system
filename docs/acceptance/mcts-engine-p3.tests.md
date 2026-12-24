@@ -23,3 +23,6 @@
 | MCTSP3_S12_1 | test_distill_split.DistillSplitTests::test_MCTSP3_S12_1_splits_by_normalized_task_hash_with_zero_task_or_tree_leakage | tests/test_distill_split.py |
 | MCTSP3_S12_2 | test_distill_split.DistillSplitTests::test_MCTSP3_S12_2_fails_closed_on_missing_blank_or_contradictory_task_map | tests/test_distill_split.py |
 | MCTSP3_S13_1 | test_distill_private_write.DistillPrivateWriteTests::test_MCTSP3_S13_1_writes_datasets_only_to_private_dir_and_fails_closed_on_public_or_missing | tests/test_distill_private_write.py |
+| MCTSP3_S14_1 | test_p3_kevh_bridge.KevhBridgeTests::test_MCTSP3_S14_1_guard_loads_kevh_redline_with_explicit_repo_root_and_maps_violations | tests/test_p3_kevh_bridge.py |
+| MCTSP3_S14_2 | test_p3_kevh_bridge.KevhBridgeTests::test_MCTSP3_S14_2_distinguishes_missing_top_level_kevh_from_broken_internal_imports | tests/test_p3_kevh_bridge.py |
+| MCTSP3_S15_1 | test_p3_kevh_integration.KevhIntegrationTests::test_MCTSP3_S15_1_redline_guard_blocks_non_l1_with_zero_downstream_calls | tests/test_p3_kevh_integration.py |
