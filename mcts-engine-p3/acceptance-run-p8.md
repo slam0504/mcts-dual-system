@@ -6,10 +6,10 @@
 
 - 必驗案例 4 個（規格共 28 個案例，核准例外 24 個）：通過 4 個、未通過 0 個
 - 指令：PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /opt/homebrew/bin/python3 /Users/eason/playground/workflow/bdd-acceptance/tools/junit_runner.py --out {junit_dir} --pattern "test_*.py" tests
-- 開始：2026-12-25T03:58:14.198+08:00
-- 結束：2026-12-25T04:14:40.037+08:00
+- 開始：2026-12-25T04:55:41.134+08:00
+- 結束：2026-12-25T05:12:41.356+08:00
 - 測試指令結束碼：0
-- HEAD：ab667579a1db58f5a0c2ffd36fa14ee8b47898a6
+- HEAD：8fe25ff07b7100fd8efca2bcd8f20603aae30fcf
 - 規格：docs/acceptance/mcts-engine-p3.md
 - 規格雜湊：db2acad884b57984493c853d3742a669ff0d2445
 - 核准紀錄版本：v1
@@ -20,7 +20,7 @@
 - ac_trace.py 所在 commit：d4d3b564e6a329065244dd87d438892330a3656e
 - ac_trace.py 位於受測工作目錄之外：是
 - 執行型態：事後回放
-- 執行目錄：/Users/eason/playground/mcts-dual-system-p8/.scratch/ac-runs/a9beb7b1
+- 執行目錄：/Users/eason/playground/mcts-dual-system-p8/.scratch/ac-runs/f04bdd74
 
 ## 未通過案例
 
@@ -108,8 +108,8 @@
     - 測試 test_distill_overlay_write.DistillOverlayWriteTests::test_MCTSP3_S09_2_atomic_write_private_bytes_fails_closed_on_traversal_symlink_and_public_modes｜tests/test_distill_overlay_write.py:267｜通過｜資料模式：fake
 - MCTSP3_S10_1｜通過｜預期：每棵合規樹匯出 `golden_trajectory` 與保留分支序列；缺搜尋樹狀態脈絡時每筆紀錄含 `"record_level": "id_only"` 與 `"has_state_context": false`；同輸入重跑兩次位元組完全一致；不合 Schema 之軌跡拋出 `ContractViolation`｜關鍵斷言：tests/test_distill_expert.py:188 # AC-ASSERT: MCTSP3_S10_1 expert export writes train/val JSONL with golden_trajectory, chosen, and id_only markers when search_trees are omitted｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
     - 測試 test_distill_expert.DistillExpertTests::test_MCTSP3_S10_1_exports_expert_iteration_with_schema_validation_id_only_and_determinism｜tests/test_distill_expert.py:109｜通過｜資料模式：fake
-- MCTSP3_S11_1｜通過｜預期：差距嚴格大於 `min_margin` 者輸出配對，差距恰好等於或小於 `min_margin` 與跨父節點組合均被排除；無搜尋樹脈絡時標記 `"record_level": "id_only"` 與 `"has_state_context": false`；`min_margin < 0` 時拋出 `ContractViolation`｜關鍵斷言：tests/test_distill_dpo.py:143 # AC-ASSERT: MCTSP3_S11_1 only same-parent pairs with chosen.value - rejected.value > min_margin are retained (0.8 - 0.6 == 0.2, < 0.2, and cross-parent excluded)｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
-    - 測試 test_distill_dpo.DistillDpoTests::test_MCTSP3_S11_1_pairs_same_parent_strictly_above_min_margin_and_rejects_negative｜tests/test_distill_dpo.py:97｜通過｜資料模式：fake
+- MCTSP3_S11_1｜通過｜預期：差距嚴格大於 `min_margin` 者輸出配對，差距恰好等於或小於 `min_margin` 與跨父節點組合均被排除；無搜尋樹脈絡時標記 `"record_level": "id_only"` 與 `"has_state_context": false`；`min_margin < 0` 時拋出 `ContractViolation`｜關鍵斷言：tests/test_distill_dpo.py:146 # AC-ASSERT: MCTSP3_S11_1 only same-parent pairs with chosen.value - rejected.value > min_margin are retained (0.8 - 0.6 == 0.2, < 0.2, and cross-parent excluded)｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
+    - 測試 test_distill_dpo.DistillDpoTests::test_MCTSP3_S11_1_pairs_same_parent_strictly_above_min_margin_and_rejects_negative｜tests/test_distill_dpo.py:100｜通過｜資料模式：fake
 - MCTSP3_S12_1｜通過｜預期：同一 `task_id` 下所有 `tree_id` 全數落入同一 `train` 或 `val` 檔案，且匯出之 `train` 與 `val` 在 `task_id` 集合及 `tree_id` 集合之交集均為空｜關鍵斷言：tests/test_distill_split.py:169 # AC-ASSERT: MCTSP3_S12_1 all trees for a task land in the same split and train/val task_id and tree_id intersections are empty｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
     - 測試 test_distill_split.DistillSplitTests::test_MCTSP3_S12_1_splits_by_normalized_task_hash_with_zero_task_or_tree_leakage｜tests/test_distill_split.py:98｜通過｜資料模式：fake
 - MCTSP3_S12_2｜通過｜預期：立即拋出 `ContractViolation` 並中止匯出，私密目錄不寫入任何殘缺或未驗證切分之資料集檔案｜關鍵斷言：tests/test_distill_split.py:211 # AC-ASSERT: MCTSP3_S12_2 missing tree_id, blank task_id, and contradictory mappings raise ContractViolation and leave zero output files｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
