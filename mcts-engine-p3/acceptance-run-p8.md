@@ -6,10 +6,10 @@
 
 - 必驗案例 4 個（規格共 28 個案例，核准例外 24 個）：通過 4 個、未通過 0 個
 - 指令：PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /opt/homebrew/bin/python3 /Users/eason/playground/workflow/bdd-acceptance/tools/junit_runner.py --out {junit_dir} --pattern "test_*.py" tests
-- 開始：2026-12-25T03:12:00.968+08:00
-- 結束：2026-12-25T03:28:23.033+08:00
+- 開始：2026-12-25T03:58:14.198+08:00
+- 結束：2026-12-25T04:14:40.037+08:00
 - 測試指令結束碼：0
-- HEAD：bcff52e98cf4dc98939479b1556094ab1787f8b4
+- HEAD：ab667579a1db58f5a0c2ffd36fa14ee8b47898a6
 - 規格：docs/acceptance/mcts-engine-p3.md
 - 規格雜湊：db2acad884b57984493c853d3742a669ff0d2445
 - 核准紀錄版本：v1
@@ -20,7 +20,7 @@
 - ac_trace.py 所在 commit：d4d3b564e6a329065244dd87d438892330a3656e
 - ac_trace.py 位於受測工作目錄之外：是
 - 執行型態：事後回放
-- 執行目錄：/Users/eason/playground/mcts-dual-system-p8/.scratch/ac-runs/2d27a7cf
+- 執行目錄：/Users/eason/playground/mcts-dual-system-p8/.scratch/ac-runs/a9beb7b1
 
 ## 未通過案例
 
@@ -64,13 +64,13 @@
 
 ### 以 fake 通過
 
-- MCTSP3_S01_1｜通過｜預期：5 份 Schema 均成功載入並完成合規資料驗證且執行期零棄用警告；顯式傳入自訂 `schema_dir` 與 `default_schema_dir()` 既有行為維持不變｜關鍵斷言：tests/test_package_schema_resources.py:91 # AC-ASSERT: MCTSP3_S01_1 importlib.resources exposes all 5 packaged schemas, load_schema(schema_dir=None) emits zero deprecation warnings even in isolated copy, and custom schema_dir/default_schema_dir remain compatible｜紅燈證據：../mcts-dual-system-records/mcts-engine-p3/red-p3.md｜紅燈 commit 7dc1d95a60c1a99ae463e5458d54496bae9d7e64｜規格雜湊 db2acad884b57984493c853d3742a669ff0d2445｜規格資料計畫：fake｜實際資料模式：fake
+- MCTSP3_S01_1｜通過｜預期：5 份 Schema 均成功載入並完成合規資料驗證且執行期零棄用警告；顯式傳入自訂 `schema_dir` 與 `default_schema_dir()` 既有行為維持不變｜關鍵斷言：tests/test_package_schema_resources.py:91 # AC-ASSERT: MCTSP3_S01_1 importlib.resources exposes all 5 packaged schemas, load_schema(schema_dir=None) emits zero deprecation warnings even in isolated copy, and custom schema_dir/default_schema_dir remain compatible｜紅燈證據：/Users/eason/playground/mcts-dual-system-records/mcts-engine-p3/red-p3.md｜紅燈 commit 7dc1d95a60c1a99ae463e5458d54496bae9d7e64｜規格雜湊 db2acad884b57984493c853d3742a669ff0d2445｜規格資料計畫：fake｜實際資料模式：fake
     - 紅燈失敗訊息：test_package_schema_resources.PackageSchemaResourcesTests::test_MCTSP3_S01_1_loads_packaged_schemas_zero_warnings_and_preserves_custom_dir｜ModuleNotFoundError｜No module named 'mcts_engine.schemas'
     - 測試 test_package_schema_resources.PackageSchemaResourcesTests::test_MCTSP3_S01_1_loads_packaged_schemas_zero_warnings_and_preserves_custom_dir｜tests/test_package_schema_resources.py:76｜通過｜資料模式：fake
-- MCTSP3_S01_2｜通過｜預期：儲存庫外獨立工作目錄之子程序成功載入全部 5 份隨包 Schema 並通過 `assert_valid` 驗證，子程序結束碼為 `0`｜關鍵斷言：tests/test_package_schema_resources.py:217 # AC-ASSERT: MCTSP3_S01_2 external-cwd subprocess with isolated PYTHONPATH loads all 5 packaged schemas and validates positive fixtures with exit code 0｜紅燈證據：../mcts-dual-system-records/mcts-engine-p3/red-p3.md｜紅燈 commit 7dc1d95a60c1a99ae463e5458d54496bae9d7e64｜規格雜湊 db2acad884b57984493c853d3742a669ff0d2445｜規格資料計畫：fake｜實際資料模式：fake
+- MCTSP3_S01_2｜通過｜預期：儲存庫外獨立工作目錄之子程序成功載入全部 5 份隨包 Schema 並通過 `assert_valid` 驗證，子程序結束碼為 `0`｜關鍵斷言：tests/test_package_schema_resources.py:217 # AC-ASSERT: MCTSP3_S01_2 external-cwd subprocess with isolated PYTHONPATH loads all 5 packaged schemas and validates positive fixtures with exit code 0｜紅燈證據：/Users/eason/playground/mcts-dual-system-records/mcts-engine-p3/red-p3.md｜紅燈 commit 7dc1d95a60c1a99ae463e5458d54496bae9d7e64｜規格雜湊 db2acad884b57984493c853d3742a669ff0d2445｜規格資料計畫：fake｜實際資料模式：fake
     - 紅燈失敗訊息：test_package_schema_resources.PackageSchemaResourcesTests::test_MCTSP3_S01_2_loads_and_validates_in_external_cwd_subprocess｜AssertionError｜1 != 0 : external cwd subprocess failed: stdout='', stderr='Traceback (most recent call last):\n File "/Users/eason/playground/mcts-dual-system-p3/.scratch/mcts…
     - 測試 test_package_schema_resources.PackageSchemaResourcesTests::test_MCTSP3_S01_2_loads_and_validates_in_external_cwd_subprocess｜tests/test_package_schema_resources.py:169｜通過｜資料模式：fake
-- MCTSP3_S02_1｜通過｜預期：兩側精確包含相同 5 份 `.schema.json` 一般實體檔案（無 symlink）且逐檔 SHA-256 完全相等；於暫存副本注入內容差異時能準確檢出漂移｜關鍵斷言：tests/test_package_schema_drift.py:110 # AC-ASSERT: MCTSP3_S02_1 packaged and root schema directories have identical 5 regular .schema.json files with matching SHA-256 digests and helper detects 1-byte tamper, missing, extra, and symlink drift｜紅燈證據：../mcts-dual-system-records/mcts-engine-p3/red-p3.md｜紅燈 commit 7dc1d95a60c1a99ae463e5458d54496bae9d7e64｜規格雜湊 db2acad884b57984493c853d3742a669ff0d2445｜規格資料計畫：fake｜實際資料模式：fake
+- MCTSP3_S02_1｜通過｜預期：兩側精確包含相同 5 份 `.schema.json` 一般實體檔案（無 symlink）且逐檔 SHA-256 完全相等；於暫存副本注入內容差異時能準確檢出漂移｜關鍵斷言：tests/test_package_schema_drift.py:110 # AC-ASSERT: MCTSP3_S02_1 packaged and root schema directories have identical 5 regular .schema.json files with matching SHA-256 digests and helper detects 1-byte tamper, missing, extra, and symlink drift｜紅燈證據：/Users/eason/playground/mcts-dual-system-records/mcts-engine-p3/red-p3.md｜紅燈 commit 7dc1d95a60c1a99ae463e5458d54496bae9d7e64｜規格雜湊 db2acad884b57984493c853d3742a669ff0d2445｜規格資料計畫：fake｜實際資料模式：fake
     - 紅燈失敗訊息：test_package_schema_drift.PackageSchemaDriftTests::test_MCTSP3_S02_1_packaged_and_root_schemas_zero_drift_and_detects_tampering｜AssertionError｜Lists differ: ['packaged schema directory does not exist: schemas'] != []
     - 測試 test_package_schema_drift.PackageSchemaDriftTests::test_MCTSP3_S02_1_packaged_and_root_schemas_zero_drift_and_detects_tampering｜tests/test_package_schema_drift.py:101｜通過｜資料模式：fake
 - MCTSP3_S03_1｜通過｜預期：正常回呼於每次寫入時被觸發並成功落盤；回呼拋出例外時原樣向上傳播、目標 `tree-*.json` 不建立且私密目錄零 `.tmp` 殘留｜關鍵斷言：tests/test_package_save_tree_hook.py:172 # AC-ASSERT: MCTSP3_S03_1 save_tree and save_from_tree invoke before_write_hook once on success, persist trajectory-schema-valid files, and propagate hook RuntimeError without target or .tmp remnants｜紅燈證據：既有案例，免填｜規格資料計畫：fake｜實際資料模式：fake
@@ -108,12 +108,12 @@
     - 測試 test_distill_overlay_write.DistillOverlayWriteTests::test_MCTSP3_S09_2_atomic_write_private_bytes_fails_closed_on_traversal_symlink_and_public_modes｜tests/test_distill_overlay_write.py:267｜通過｜資料模式：fake
 - MCTSP3_S10_1｜通過｜預期：每棵合規樹匯出 `golden_trajectory` 與保留分支序列；缺搜尋樹狀態脈絡時每筆紀錄含 `"record_level": "id_only"` 與 `"has_state_context": false`；同輸入重跑兩次位元組完全一致；不合 Schema 之軌跡拋出 `ContractViolation`｜關鍵斷言：tests/test_distill_expert.py:188 # AC-ASSERT: MCTSP3_S10_1 expert export writes train/val JSONL with golden_trajectory, chosen, and id_only markers when search_trees are omitted｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
     - 測試 test_distill_expert.DistillExpertTests::test_MCTSP3_S10_1_exports_expert_iteration_with_schema_validation_id_only_and_determinism｜tests/test_distill_expert.py:109｜通過｜資料模式：fake
-- MCTSP3_S11_1｜通過｜預期：差距嚴格大於 `min_margin` 者輸出配對，差距恰好等於或小於 `min_margin` 與跨父節點組合均被排除；無搜尋樹脈絡時標記 `"record_level": "id_only"` 與 `"has_state_context": false`；`min_margin < 0` 時拋出 `ContractViolation`｜關鍵斷言：tests/test_distill_dpo.py:142 # AC-ASSERT: MCTSP3_S11_1 only same-parent pairs with chosen.value - rejected.value > min_margin are retained (0.8 - 0.6 == 0.2, < 0.2, and cross-parent excluded)｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
-    - 測試 test_distill_dpo.DistillDpoTests::test_MCTSP3_S11_1_pairs_same_parent_strictly_above_min_margin_and_rejects_negative｜tests/test_distill_dpo.py:96｜通過｜資料模式：fake
-- MCTSP3_S12_1｜通過｜預期：同一 `task_id` 下所有 `tree_id` 全數落入同一 `train` 或 `val` 檔案，且匯出之 `train` 與 `val` 在 `task_id` 集合及 `tree_id` 集合之交集均為空｜關鍵斷言：tests/test_distill_split.py:168 # AC-ASSERT: MCTSP3_S12_1 all trees for a task land in the same split and train/val task_id and tree_id intersections are empty｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
-    - 測試 test_distill_split.DistillSplitTests::test_MCTSP3_S12_1_splits_by_normalized_task_hash_with_zero_task_or_tree_leakage｜tests/test_distill_split.py:97｜通過｜資料模式：fake
-- MCTSP3_S12_2｜通過｜預期：立即拋出 `ContractViolation` 並中止匯出，私密目錄不寫入任何殘缺或未驗證切分之資料集檔案｜關鍵斷言：tests/test_distill_split.py:210 # AC-ASSERT: MCTSP3_S12_2 missing tree_id, blank task_id, and contradictory mappings raise ContractViolation and leave zero output files｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
-    - 測試 test_distill_split.DistillSplitTests::test_MCTSP3_S12_2_fails_closed_on_missing_blank_or_contradictory_task_map｜tests/test_distill_split.py:189｜通過｜資料模式：fake
+- MCTSP3_S11_1｜通過｜預期：差距嚴格大於 `min_margin` 者輸出配對，差距恰好等於或小於 `min_margin` 與跨父節點組合均被排除；無搜尋樹脈絡時標記 `"record_level": "id_only"` 與 `"has_state_context": false`；`min_margin < 0` 時拋出 `ContractViolation`｜關鍵斷言：tests/test_distill_dpo.py:143 # AC-ASSERT: MCTSP3_S11_1 only same-parent pairs with chosen.value - rejected.value > min_margin are retained (0.8 - 0.6 == 0.2, < 0.2, and cross-parent excluded)｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
+    - 測試 test_distill_dpo.DistillDpoTests::test_MCTSP3_S11_1_pairs_same_parent_strictly_above_min_margin_and_rejects_negative｜tests/test_distill_dpo.py:97｜通過｜資料模式：fake
+- MCTSP3_S12_1｜通過｜預期：同一 `task_id` 下所有 `tree_id` 全數落入同一 `train` 或 `val` 檔案，且匯出之 `train` 與 `val` 在 `task_id` 集合及 `tree_id` 集合之交集均為空｜關鍵斷言：tests/test_distill_split.py:169 # AC-ASSERT: MCTSP3_S12_1 all trees for a task land in the same split and train/val task_id and tree_id intersections are empty｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
+    - 測試 test_distill_split.DistillSplitTests::test_MCTSP3_S12_1_splits_by_normalized_task_hash_with_zero_task_or_tree_leakage｜tests/test_distill_split.py:98｜通過｜資料模式：fake
+- MCTSP3_S12_2｜通過｜預期：立即拋出 `ContractViolation` 並中止匯出，私密目錄不寫入任何殘缺或未驗證切分之資料集檔案｜關鍵斷言：tests/test_distill_split.py:211 # AC-ASSERT: MCTSP3_S12_2 missing tree_id, blank task_id, and contradictory mappings raise ContractViolation and leave zero output files｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
+    - 測試 test_distill_split.DistillSplitTests::test_MCTSP3_S12_2_fails_closed_on_missing_blank_or_contradictory_task_map｜tests/test_distill_split.py:190｜通過｜資料模式：fake
 - MCTSP3_S13_1｜通過｜預期：私密模式下輸出檔僅存在於私密目錄內，儲存庫公開追蹤目錄與 `public_sample/` 無任何 `.jsonl` 寫入；公開模式或目錄不可用時拋出 `ForcedPublicMode` 或 `PrivateDirUnavailable` 且零檔案落盤｜關鍵斷言：tests/test_distill_private_write.py:125 # AC-ASSERT: MCTSP3_S13_1 compliant private mode writes Expert and DPO JSONL solely inside private_dir with zero writes to public repo or public_sample｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
     - 測試 test_distill_private_write.DistillPrivateWriteTests::test_MCTSP3_S13_1_writes_datasets_only_to_private_dir_and_fails_closed_on_public_or_missing｜tests/test_distill_private_write.py:86｜通過｜資料模式：fake
 - MCTSP3_S14_1｜缺少測試｜預期：L1 節點通過檢查；L0、L2（`WF-09`）與未知節點均拋出 `ContractViolation`，且顯式使用傳入之 `repo_root` 而不誤判本儲存庫根目錄｜缺少關鍵斷言標記｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：來源未確認
