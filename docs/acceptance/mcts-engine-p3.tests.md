@@ -14,3 +14,5 @@
 | MCTSP3_S06_2 | test_system2_retry.System2RetryTests::test_MCTSP3_S06_2_fails_closed_on_retry_exhaustion_or_shared_deadline_depletion | tests/test_system2_retry.py |
 | MCTSP3_S07_1 | test_system2_executor.System2ExecutorTests::test_MCTSP3_S07_1_final_executor_returns_answer_at_low_temp_and_rejects_blank_or_malformed | tests/test_system2_executor.py |
 | MCTSP3_S07_2 | test_system2_executor.System2ExecutorTests::test_MCTSP3_S07_2_env_only_credentials_fail_closed_when_missing_and_never_leak | tests/test_system2_executor.py |
+| MCTSP3_S08_1 | test_system2_deadline.System2DeadlineTests::test_MCTSP3_S08_1_engine_deducts_policy_deadline_converges_on_overrun_and_keeps_legacy_compat | tests/test_system2_deadline.py |
+| MCTSP3_S08_2 | test_system2_deadline.System2DeadlineTests::test_MCTSP3_S08_2_engine_enforces_run_deadline_before_during_and_after_final_executor | tests/test_system2_deadline.py |
