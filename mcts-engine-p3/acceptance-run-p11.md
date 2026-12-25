@@ -6,10 +6,10 @@
 
 - 必驗案例 4 個（規格共 28 個案例，核准例外 24 個）：通過 4 個、未通過 0 個
 - 指令：PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 /Users/eason/playground/workflow/bdd-acceptance/tools/junit_runner.py --out {junit_dir} --pattern "test_*.py" tests
-- 開始：2026-12-25T09:46:38.595+08:00
-- 結束：2026-12-25T10:04:29.876+08:00
+- 開始：2026-12-25T11:12:25.747+08:00
+- 結束：2026-12-25T11:30:20.710+08:00
 - 測試指令結束碼：0
-- HEAD：efcfaeafdeef0879cfc7ac34a7cba31191d9cd76
+- HEAD：d245995e0f6e528769212e99cf12fdb9e9f0193d
 - 規格：docs/acceptance/mcts-engine-p3.md
 - 規格雜湊：db2acad884b57984493c853d3742a669ff0d2445
 - 核准紀錄版本：v1
@@ -20,7 +20,7 @@
 - ac_trace.py 所在 commit：d4d3b564e6a329065244dd87d438892330a3656e
 - ac_trace.py 位於受測工作目錄之外：是
 - 執行型態：事後回放
-- 執行目錄：/Users/eason/playground/mcts-dual-system-p11/.scratch/ac-runs/5285c888
+- 執行目錄：/Users/eason/playground/mcts-dual-system-p11/.scratch/ac-runs/60915d13
 
 ## 未通過案例
 
@@ -126,9 +126,9 @@
     - 測試 test_p3_calibration.CalibrationTests::test_MCTSP3_S16_1_evaluates_ece_enforces_human_gate_and_writes_deterministic_private_report｜tests/test_p3_calibration.py:172｜通過｜資料模式：fake
 - MCTSP3_S16_2｜通過｜預期：一律拋出 `ContractViolation` 並拒絕落盤，絕不由預測機率推導真值標籤｜關鍵斷言：tests/test_p3_calibration.py:446 # AC-ASSERT: MCTSP3_S16_2 Calibration rejects missing truth labels, duplicate IDs, non-binary labels, out-of-range/non-finite probabilities, empty sets, duplicate keys, and symlinks with ContractViolation and zero private writes｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
     - 測試 test_p3_calibration.CalibrationTests::test_MCTSP3_S16_2_fails_closed_on_missing_labels_duplicate_ids_and_invalid_inputs｜tests/test_p3_calibration.py:428｜通過｜資料模式：fake
-- MCTSP3_S17_1｜通過｜預期：合規參數執行以結束碼 `0` 完成；無效參數用法以結束碼 `2` 結束；觸發公開模式拒寫、L2 `WF-09` 紅線攔截或 System 2 逾時時以非 `0` 結束且 `stdout`／`stderr` 不含環境變數假憑證字樣｜關鍵斷言：tests/test_p3_cli.py:257 # AC-ASSERT: MCTSP3_S17_1 run/export/calibrate exit 0, usage errors exit 2, public mode/L2 WF-09/System 2 timeout exit non-0 with zero credential leakage｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
-    - 測試 test_p3_cli.CliTests::test_MCTSP3_S17_1_cli_subcommands_exit_codes_and_credential_redaction｜tests/test_p3_cli.py:186｜通過｜資料模式：fake
-- MCTSP3_S18_1｜通過｜預期：三步驟子程序皆以結束碼 `0` 完成，私密目錄內軌跡、雙格式 `train`／`val` JSONL 與校準報告均符合結構與零洩漏契約，且儲存庫公開追蹤目錄保持完全乾淨｜關鍵斷言：tests/test_p3_e2e.py:246 # AC-ASSERT: MCTSP3_S18_1 three-step CLI workflow (run -> export -> calibrate) exits 0, validates schemas and zero train/val leakage, and leaves public tree untouched｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
+- MCTSP3_S17_1｜通過｜預期：合規參數執行以結束碼 `0` 完成；無效參數用法以結束碼 `2` 結束；觸發公開模式拒寫、L2 `WF-09` 紅線攔截或 System 2 逾時時以非 `0` 結束且 `stdout`／`stderr` 不含環境變數假憑證字樣｜關鍵斷言：tests/test_p3_cli.py:288 # AC-ASSERT: MCTSP3_S17_1 run/export/calibrate exit 0, usage errors exit 2, public mode/L2 WF-09/System 2 timeout exit non-0 with zero credential leakage｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
+    - 測試 test_p3_cli.CliTests::test_MCTSP3_S17_1_cli_subcommands_exit_codes_and_credential_redaction｜tests/test_p3_cli.py:217｜通過｜資料模式：fake
+- MCTSP3_S18_1｜通過｜預期：三步驟子程序皆以結束碼 `0` 完成，私密目錄內軌跡、雙格式 `train`／`val` JSONL 與校準報告均符合結構與零洩漏契約，且儲存庫公開追蹤目錄保持完全乾淨｜關鍵斷言：tests/test_p3_e2e.py:247 # AC-ASSERT: MCTSP3_S18_1 three-step CLI workflow (run -> export -> calibrate) exits 0, validates schemas and zero train/val leakage, and leaves public tree untouched｜紅燈證據：核准例外，免填｜規格資料計畫：fake｜實際資料模式：fake
     - 測試 test_p3_e2e.EndToEndTests::test_MCTSP3_S18_1_cli_pipeline_run_export_calibrate_zero_leakage｜tests/test_p3_e2e.py:148｜通過｜資料模式：fake
 
 本報告只保證規格、測試清單、本次結果與紅燈證據之間的對照；測試是否真的驗證了預期行為，需由審查核對交付證據。
