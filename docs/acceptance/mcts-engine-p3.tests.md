@@ -26,3 +26,5 @@
 | MCTSP3_S14_1 | test_p3_kevh_bridge.KevhBridgeTests::test_MCTSP3_S14_1_guard_loads_kevh_redline_with_explicit_repo_root_and_maps_violations | tests/test_p3_kevh_bridge.py |
 | MCTSP3_S14_2 | test_p3_kevh_bridge.KevhBridgeTests::test_MCTSP3_S14_2_distinguishes_missing_top_level_kevh_from_broken_internal_imports | tests/test_p3_kevh_bridge.py |
 | MCTSP3_S15_1 | test_p3_kevh_integration.KevhIntegrationTests::test_MCTSP3_S15_1_redline_guard_blocks_non_l1_with_zero_downstream_calls | tests/test_p3_kevh_integration.py |
+| MCTSP3_S16_1 | test_p3_calibration.CalibrationTests::test_MCTSP3_S16_1_evaluates_ece_enforces_human_gate_and_writes_deterministic_private_report | tests/test_p3_calibration.py |
+| MCTSP3_S16_2 | test_p3_calibration.CalibrationTests::test_MCTSP3_S16_2_fails_closed_on_missing_labels_duplicate_ids_and_invalid_inputs | tests/test_p3_calibration.py |
