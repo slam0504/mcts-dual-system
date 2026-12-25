@@ -28,3 +28,5 @@
 | MCTSP3_S15_1 | test_p3_kevh_integration.KevhIntegrationTests::test_MCTSP3_S15_1_redline_guard_blocks_non_l1_with_zero_downstream_calls | tests/test_p3_kevh_integration.py |
 | MCTSP3_S16_1 | test_p3_calibration.CalibrationTests::test_MCTSP3_S16_1_evaluates_ece_enforces_human_gate_and_writes_deterministic_private_report | tests/test_p3_calibration.py |
 | MCTSP3_S16_2 | test_p3_calibration.CalibrationTests::test_MCTSP3_S16_2_fails_closed_on_missing_labels_duplicate_ids_and_invalid_inputs | tests/test_p3_calibration.py |
+| MCTSP3_S17_1 | test_p3_cli.CliTests::test_MCTSP3_S17_1_cli_subcommands_exit_codes_and_credential_redaction | tests/test_p3_cli.py |
+| MCTSP3_S18_1 | test_p3_e2e.EndToEndTests::test_MCTSP3_S18_1_cli_pipeline_run_export_calibrate_zero_leakage | tests/test_p3_e2e.py |
