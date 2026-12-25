@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import dataclasses
+import inspect
 import math
 import threading
 import time
@@ -62,6 +63,22 @@ def _require_non_blank_str(value: Any, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ContractViolation(f"{field_name} must be a non-empty string")
     return value
+
+
+def _supports_timeout_kwarg(fn: Any) -> bool:
+    try:
+        sig = inspect.signature(fn)
+    except (ValueError, TypeError):
+        return False
+    for param in sig.parameters.values():
+        if param.kind == inspect.Parameter.VAR_KEYWORD:
+            return True
+        if param.name == "timeout" and param.kind in (
+            inspect.Parameter.KEYWORD_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        ):
+            return True
+    return False
 
 
 def _validate_engine_config(config: Any) -> Tuple[EngineConfig, ShadowGate]:
@@ -743,6 +760,12 @@ class DecisionEngine:
         run_deadline = start_s + float(
             self._config.latency_budget.full_run_max_seconds
         )
+        policy_supports_timeout = _supports_timeout_kwarg(
+            self._policy_generator.generate_candidates
+        )
+        executor_supports_timeout = _supports_timeout_kwarg(
+            self._final_executor.execute
+        )
 
         state_builder = StateBuilder()
         root_snapshot, resolved_root_id = self._build_root_snapshot(
@@ -1009,10 +1032,24 @@ class DecisionEngine:
                     break
 
                 # 5. PolicyGenerator Action Expansion and immutable child StateSnapshot assembly.
-                raw_candidates = self._policy_generator.generate_candidates(
-                    selected.snapshot,
-                    temperature=self._policy_temperature,
-                )
+                if policy_supports_timeout:
+                    rem_policy = run_deadline - self._read_clock()
+                    if rem_policy <= 0.0:
+                        stop_reason = STOP_LATENCY_BUDGET_EXHAUSTED
+                        break
+                    raw_candidates = self._policy_generator.generate_candidates(
+                        selected.snapshot,
+                        temperature=self._policy_temperature,
+                        timeout=max(0.0, rem_policy),
+                    )
+                    if run_deadline - self._read_clock() <= 0.0:
+                        stop_reason = STOP_LATENCY_BUDGET_EXHAUSTED
+                        break
+                else:
+                    raw_candidates = self._policy_generator.generate_candidates(
+                        selected.snapshot,
+                        temperature=self._policy_temperature,
+                    )
                 candidates = validate_candidate_sequence(raw_candidates)
 
                 existing_ids: Set[str] = {
@@ -1281,14 +1318,31 @@ class DecisionEngine:
             final_output = None
         else:
             final_node = tree.get_node(golden_trajectory[-1])
-            final_output = self._final_executor.execute(
-                golden_trajectory,
-                final_node.snapshot,
-                temperature=self._executor_temperature,
-            )
+            if executor_supports_timeout:
+                rem_exec = run_deadline - self._read_clock()
+                if rem_exec <= 0.0:
+                    raise ContractViolation(
+                        "full_run_max_seconds budget exhausted before FinalExecutor dispatch"
+                    )
+                final_output = self._final_executor.execute(
+                    golden_trajectory,
+                    final_node.snapshot,
+                    temperature=self._executor_temperature,
+                    timeout=max(0.0, rem_exec),
+                )
+            else:
+                final_output = self._final_executor.execute(
+                    golden_trajectory,
+                    final_node.snapshot,
+                    temperature=self._executor_temperature,
+                )
             if not isinstance(final_output, str) or not final_output.strip():
                 raise ContractViolation(
                     "FinalExecutor.execute() must return a non-empty string"
+                )
+            if executor_supports_timeout and run_deadline - self._read_clock() <= 0.0:
+                raise ContractViolation(
+                    "full_run_max_seconds budget exhausted before FinalExecutor completion"
                 )
 
         trajectory_outcome: Optional[TrajectoryWriteOutcome] = None

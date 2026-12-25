@@ -1,0 +1,32 @@
+# 測試清單：MCTS 雙系統決策引擎 Phase 3 套件與驗收（MCTSP3）
+
+| 案例 ID | 測試識別 | 原始檔 |
+|---|---|---|
+| MCTSP3_S01_1 | test_package_schema_resources.PackageSchemaResourcesTests::test_MCTSP3_S01_1_loads_packaged_schemas_zero_warnings_and_preserves_custom_dir | tests/test_package_schema_resources.py |
+| MCTSP3_S01_2 | test_package_schema_resources.PackageSchemaResourcesTests::test_MCTSP3_S01_2_loads_and_validates_in_external_cwd_subprocess | tests/test_package_schema_resources.py |
+| MCTSP3_S02_1 | test_package_schema_drift.PackageSchemaDriftTests::test_MCTSP3_S02_1_packaged_and_root_schemas_zero_drift_and_detects_tampering | tests/test_package_schema_drift.py |
+| MCTSP3_S03_1 | test_package_save_tree_hook.PackageSaveTreeHookTests::test_MCTSP3_S03_1_save_tree_and_save_from_tree_forward_before_write_hook_and_clean_on_error | tests/test_package_save_tree_hook.py |
+| MCTSP3_S04_1 | test_package_wheel.PackageWheelTests::test_MCTSP3_S04_1_setup_cfg_and_pyproject_metadata_zero_drift | tests/test_package_wheel.py |
+| MCTSP3_S04_2 | test_package_wheel.PackageWheelTests::test_MCTSP3_S04_2_offline_build_wheel_contains_schemas_and_loads_externally | tests/test_package_wheel.py |
+| MCTSP3_S05_1 | test_system2_policy.System2PolicyTests::test_MCTSP3_S05_1_policy_generator_http_roundtrip_and_zero_stray_threads | tests/test_system2_policy.py |
+| MCTSP3_S05_2 | test_system2_policy.System2PolicyTests::test_MCTSP3_S05_2_gateway_rejects_unsafe_urls_redirects_5xx_and_nonfinite_json | tests/test_system2_policy.py |
+| MCTSP3_S06_1 | test_system2_retry.System2RetryTests::test_MCTSP3_S06_1_recovers_when_second_attempt_within_max_retries_is_valid | tests/test_system2_retry.py |
+| MCTSP3_S06_2 | test_system2_retry.System2RetryTests::test_MCTSP3_S06_2_fails_closed_on_retry_exhaustion_or_shared_deadline_depletion | tests/test_system2_retry.py |
+| MCTSP3_S07_1 | test_system2_executor.System2ExecutorTests::test_MCTSP3_S07_1_final_executor_returns_answer_at_low_temp_and_rejects_blank_or_malformed | tests/test_system2_executor.py |
+| MCTSP3_S07_2 | test_system2_executor.System2ExecutorTests::test_MCTSP3_S07_2_env_only_credentials_fail_closed_when_missing_and_never_leak | tests/test_system2_executor.py |
+| MCTSP3_S08_1 | test_system2_deadline.System2DeadlineTests::test_MCTSP3_S08_1_engine_deducts_policy_deadline_converges_on_overrun_and_keeps_legacy_compat | tests/test_system2_deadline.py |
+| MCTSP3_S08_2 | test_system2_deadline.System2DeadlineTests::test_MCTSP3_S08_2_engine_enforces_run_deadline_before_during_and_after_final_executor | tests/test_system2_deadline.py |
+| MCTSP3_S09_1 | test_distill_overlay_write.DistillOverlayWriteTests::test_MCTSP3_S09_1_atomic_write_private_bytes_shares_hooks_fallback_and_cleans_on_error | tests/test_distill_overlay_write.py |
+| MCTSP3_S09_2 | test_distill_overlay_write.DistillOverlayWriteTests::test_MCTSP3_S09_2_atomic_write_private_bytes_fails_closed_on_traversal_symlink_and_public_modes | tests/test_distill_overlay_write.py |
+| MCTSP3_S10_1 | test_distill_expert.DistillExpertTests::test_MCTSP3_S10_1_exports_expert_iteration_with_schema_validation_id_only_and_determinism | tests/test_distill_expert.py |
+| MCTSP3_S11_1 | test_distill_dpo.DistillDpoTests::test_MCTSP3_S11_1_pairs_same_parent_strictly_above_min_margin_and_rejects_negative | tests/test_distill_dpo.py |
+| MCTSP3_S12_1 | test_distill_split.DistillSplitTests::test_MCTSP3_S12_1_splits_by_normalized_task_hash_with_zero_task_or_tree_leakage | tests/test_distill_split.py |
+| MCTSP3_S12_2 | test_distill_split.DistillSplitTests::test_MCTSP3_S12_2_fails_closed_on_missing_blank_or_contradictory_task_map | tests/test_distill_split.py |
+| MCTSP3_S13_1 | test_distill_private_write.DistillPrivateWriteTests::test_MCTSP3_S13_1_writes_datasets_only_to_private_dir_and_fails_closed_on_public_or_missing | tests/test_distill_private_write.py |
+| MCTSP3_S14_1 | test_p3_kevh_bridge.KevhBridgeTests::test_MCTSP3_S14_1_guard_loads_kevh_redline_with_explicit_repo_root_and_maps_violations | tests/test_p3_kevh_bridge.py |
+| MCTSP3_S14_2 | test_p3_kevh_bridge.KevhBridgeTests::test_MCTSP3_S14_2_distinguishes_missing_top_level_kevh_from_broken_internal_imports | tests/test_p3_kevh_bridge.py |
+| MCTSP3_S15_1 | test_p3_kevh_integration.KevhIntegrationTests::test_MCTSP3_S15_1_redline_guard_blocks_non_l1_with_zero_downstream_calls | tests/test_p3_kevh_integration.py |
+| MCTSP3_S16_1 | test_p3_calibration.CalibrationTests::test_MCTSP3_S16_1_evaluates_ece_enforces_human_gate_and_writes_deterministic_private_report | tests/test_p3_calibration.py |
+| MCTSP3_S16_2 | test_p3_calibration.CalibrationTests::test_MCTSP3_S16_2_fails_closed_on_missing_labels_duplicate_ids_and_invalid_inputs | tests/test_p3_calibration.py |
+| MCTSP3_S17_1 | test_p3_cli.CliTests::test_MCTSP3_S17_1_cli_subcommands_exit_codes_and_credential_redaction | tests/test_p3_cli.py |
+| MCTSP3_S18_1 | test_p3_e2e.EndToEndTests::test_MCTSP3_S18_1_cli_pipeline_run_export_calibrate_zero_leakage | tests/test_p3_e2e.py |

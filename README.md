@@ -66,3 +66,56 @@
   ```sh
   PYTHONDONTWRITEBYTECODE=1 python3 scripts/verify_arch.py --check-boundary
   ```
+
+## 套件包裝、隨包 Schema 與離線建置
+
+本專案以零第三方相依（`dependencies = []`）包裝為 `mcts_engine` 套件，由 [pyproject.toml](pyproject.toml) 與 [setup.cfg](setup.cfg) 共同宣告套件中繼資料與 `src` 目錄探索規則：
+- **隨包 Schema（`mcts_engine.schemas`）**：5 份契約 Schema 已納入套件資源 `mcts_engine.schemas`（`*.json`），即使於儲存庫外透過 wheel 安裝匯入，亦可離線載入與驗證且與根目錄 `schemas/` 維持位元組零漂移。
+- **零相依離線 wheel 建置**：僅依賴標準建置介面（`setuptools.build_meta`）即可在無網路環境下打包 wheel，不引入任何外部執行期套件依賴。
+
+## 統一命令列入口（`python -m mcts_engine`）
+
+套件提供統一命令列組合根 `python -m mcts_engine`，採依賴注入組裝決策引擎、System 1／System 2 通道、軌跡保存、訓練資料集匯出與 Shadow Mode 批次校準。
+
+### 子命令用法
+- **`run`**：執行單次有界 MCTS 雙系統決策並可將軌跡與搜尋樹快照寫入私密目錄：
+  ```sh
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m mcts_engine run \
+    --goal "完成指定任務" \
+    --system1 fake \
+    --system2-url http://127.0.0.1:8000 \
+    --tree-id tree-main \
+    --save-search-tree
+  ```
+  - 支援 `--system1 fake`（內建離線 `FakeFastEvaluator`）或 `--system1 http --system1-url <url>`（`HttpSystemOneTransport`）。
+  - 選填 `--config` 載入 `engine-config` JSON；選填 `--node-id`、`--kevh-root`、`--kevh-registry` 與 `--require-kevh` 於推論前執行 `kevh` 紅線層級檢核；預設寫入私密軌跡（可用 `--no-save-trajectory` 停用）。
+- **`export`**：依顯式 `--task-map`（`tree_id` 對應 `task_id`）匯出 `expert_train.jsonl`、`expert_val.jsonl`、`dpo_train.jsonl` 與 `dpo_val.jsonl` 至私密目錄：
+  ```sh
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m mcts_engine export \
+    --trajectories .private/trajectory-tree-main.json \
+    --task-map .private/task-map.json \
+    --kind both \
+    --min-margin 0.0
+  ```
+- **`calibrate`**：以影子觀測紀錄與獨立二元結果真值計算 ECE 並寫入私密晉升建議報告：
+  ```sh
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m mcts_engine calibrate \
+    --observations .private/observations.jsonl \
+    --labels .private/labels.json \
+    --human-approved
+  ```
+
+### 退出碼契約
+- **`0`**：正常完成，並於標準輸出印出結構化 JSON 摘要。
+- **`2`**：命令列參數用法錯誤（例如缺少必要子命令或旗標、未知選項，或 `--system1 http` 未搭配 `--system1-url`）。
+- **非 `0`（`1`）**：契約違規、組態錯誤、強制公開模式／私密目錄不可用（`fail-closed`）、紅線層級攔截或執行期逾時／異常；所有標準輸出與標準錯誤輸出均會遮罩憑證內容。
+
+## 環境變數與私密邊界
+
+- `KEV_HARNESS_PRIVATE_DIR`：控制 Local Overlay 私密目錄路徑（未設定時預設使用儲存庫內未追蹤之 `.private/`，設定為空字串或空白時進入強制公開模式並拒絕寫入私密資料）。
+- `MCTS_SYSTEM2_API_KEY`：System 2 HTTP 通道預設讀取之環境變數名稱（亦可用 `--api-key-env` 指定其他變數名稱）；請透過執行期環境注入，切勿將憑證字面量寫入追蹤檔案。
+- `KEVH_L1_ENABLED`：System 1 秒級回滾開關環境變數，設為停用值時將立即中止 L1 流量並退回純本地保護策略。
+
+## 純識別碼匯出紀錄之用途限制
+
+當 `export` 未搭配 `--search-trees` 關聯完整搜尋樹狀態快照時，每筆輸出紀錄均會標記 `"record_level": "id_only"` 與 `"has_state_context": false`（並附帶 `usage_notice`）：此類純識別碼紀錄僅供識別碼層級追溯與離線配對，下游進行文字級模型微調前必須先關聯完整狀態脈絡。

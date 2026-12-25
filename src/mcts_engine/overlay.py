@@ -1254,34 +1254,29 @@ def _atomic_write_fallback(
     return result_path
 
 
-def atomic_write_private_json(
+def atomic_write_private_bytes(
     private_root: Union[str, Path],
     rel_path: Union[str, Path],
-    payload: Mapping[str, Any],
+    data: Union[bytes, bytearray, memoryview],
     *,
     before_open_hook: Optional[Callable[[Path], None]] = None,
     before_write_hook: Optional[Callable[[Path], None]] = None,
     before_replace_hook: Optional[Callable[[Path], None]] = None,
     before_commit_hook: Optional[Callable[[Path], None]] = None,
 ) -> Path:
-    """Atomically write UTF-8 JSON inside private_root with symlink-swap protection."""
+    """Atomically write bytes inside private_root with symlink-swap protection."""
     clean_rel = validate_relative_private_path(rel_path)
-    if not isinstance(payload, Mapping):
-        raise ContractViolation("payload must be a mapping")
-    try:
-        serialized = (
-            json.dumps(
-                dict(payload),
-                ensure_ascii=False,
-                indent=2,
-                sort_keys=True,
-                allow_nan=False,
-            )
-            + "\n"
-        )
-    except (TypeError, ValueError) as exc:
-        raise ContractViolation(f"payload is not valid finite JSON: {exc}") from exc
-    encoded = serialized.encode("utf-8")
+    if not isinstance(data, (bytes, bytearray, memoryview)):
+        raise ContractViolation("data must be bytes-like")
+    for hook_name, hook in (
+        ("before_open_hook", before_open_hook),
+        ("before_write_hook", before_write_hook),
+        ("before_replace_hook", before_replace_hook),
+        ("before_commit_hook", before_commit_hook),
+    ):
+        if hook is not None and not callable(hook):
+            raise ContractViolation(f"{hook_name} must be callable when provided")
+    encoded = bytes(data)
 
     anchor_root, expected_lstat = _validate_private_root_dir(private_root)
     resolve_private_file_path(anchor_root, clean_rel)
@@ -1310,6 +1305,45 @@ def atomic_write_private_json(
         before_replace_hook=before_replace_hook,
         before_commit_hook=before_commit_hook,
         before_write_hook=before_write_hook,
+    )
+
+
+def atomic_write_private_json(
+    private_root: Union[str, Path],
+    rel_path: Union[str, Path],
+    payload: Mapping[str, Any],
+    *,
+    before_open_hook: Optional[Callable[[Path], None]] = None,
+    before_write_hook: Optional[Callable[[Path], None]] = None,
+    before_replace_hook: Optional[Callable[[Path], None]] = None,
+    before_commit_hook: Optional[Callable[[Path], None]] = None,
+) -> Path:
+    """Atomically write UTF-8 JSON inside private_root with symlink-swap protection."""
+    clean_rel = validate_relative_private_path(rel_path)
+    if not isinstance(payload, Mapping):
+        raise ContractViolation("payload must be a mapping")
+    try:
+        serialized = (
+            json.dumps(
+                dict(payload),
+                ensure_ascii=False,
+                indent=2,
+                sort_keys=True,
+                allow_nan=False,
+            )
+            + "\n"
+        )
+    except (TypeError, ValueError) as exc:
+        raise ContractViolation(f"payload is not valid finite JSON: {exc}") from exc
+    encoded = serialized.encode("utf-8")
+    return atomic_write_private_bytes(
+        private_root,
+        clean_rel,
+        encoded,
+        before_open_hook=before_open_hook,
+        before_write_hook=before_write_hook,
+        before_replace_hook=before_replace_hook,
+        before_commit_hook=before_commit_hook,
     )
 
 

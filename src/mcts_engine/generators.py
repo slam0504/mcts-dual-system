@@ -343,3 +343,184 @@ class RecordingFinalExecutor:
         with self._lock:
             self._calls.append((traj_tuple, valid_snap, temp_f))
         return output
+
+
+def _validate_optional_timeout(
+    timeout: Any,
+    field_name: str = "timeout",
+) -> Optional[float]:
+    if timeout is None:
+        return None
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+        raise ContractViolation(
+            f"{field_name} must be a non-negative finite number or None, got {type(timeout).__name__}"
+        )
+    try:
+        numeric = float(timeout)
+    except OverflowError as exc:
+        raise ContractViolation(f"{field_name} overflowed float range") from exc
+    if not math.isfinite(numeric) or numeric < 0.0:
+        raise ContractViolation(
+            f"{field_name} must be finite and >= 0.0, got {timeout!r}"
+        )
+    return 0.0 if numeric == 0.0 else numeric
+
+
+class DeadlineScriptedPolicyGenerator:
+    """Thread-safe PolicyGenerator test double accepting optional timeout budget."""
+
+    def __init__(
+        self,
+        by_node_id: Optional[Mapping[str, Sequence[Candidate]]] = None,
+        *,
+        queued: Optional[Sequence[Sequence[Candidate]]] = None,
+        default_candidates: Optional[Sequence[Candidate]] = None,
+        callback: Optional[
+            Callable[[StateSnapshot, float, Optional[float]], Sequence[Candidate]]
+        ] = None,
+    ) -> None:
+        if callback is not None and not callable(callback):
+            raise ContractViolation("callback must be callable or None")
+        self._delegate = ScriptedPolicyGenerator(
+            by_node_id,
+            queued=queued,
+            default_candidates=default_candidates,
+        )
+        self._callback = callback
+        self._lock = threading.Lock()
+        self._calls: List[Tuple[StateSnapshot, float, Optional[float]]] = []
+
+    @property
+    def calls(self) -> Tuple[Tuple[StateSnapshot, float, Optional[float]], ...]:
+        """Return recorded (snapshot, temperature, timeout) calls in invocation order."""
+        with self._lock:
+            return tuple(self._calls)
+
+    @property
+    def recorded_timeouts(self) -> Tuple[Optional[float], ...]:
+        """Return recorded optional timeout arguments in invocation order."""
+        with self._lock:
+            return tuple(entry[2] for entry in self._calls)
+
+    @property
+    def call_count(self) -> int:
+        """Return total number of generate_candidates invocations."""
+        with self._lock:
+            return len(self._calls)
+
+    def set_for_node(
+        self,
+        node_id: str,
+        candidates: Sequence[Candidate],
+    ) -> None:
+        """Register or replace scripted Candidate Action items for a specific node_id."""
+        self._delegate.set_for_node(node_id, candidates)
+
+    def queue_candidates(self, candidates: Sequence[Candidate]) -> None:
+        """Append a scripted Candidate Action sequence to the FIFO queue."""
+        self._delegate.queue_candidates(candidates)
+
+    def generate_candidates(
+        self,
+        snapshot: StateSnapshot,
+        *,
+        temperature: float = DEFAULT_POLICY_TEMPERATURE,
+        timeout: Optional[float] = None,
+    ) -> Sequence[Candidate]:
+        """Return scripted Candidate Action items and record (snapshot, temperature, timeout)."""
+        valid_snap = _validate_snapshot(snapshot, "snapshot")
+        temp_f = validate_temperature(temperature, "temperature")
+        timeout_f = _validate_optional_timeout(timeout, "timeout")
+
+        with self._lock:
+            self._calls.append((valid_snap, temp_f, timeout_f))
+            cb = self._callback
+
+        if cb is not None:
+            return validate_candidate_sequence(cb(valid_snap, temp_f, timeout_f))
+        return self._delegate.generate_candidates(valid_snap, temperature=temp_f)
+
+
+class DeadlineRecordingFinalExecutor:
+    """Thread-safe FinalExecutor test double accepting and recording optional timeout."""
+
+    def __init__(
+        self,
+        *,
+        formatter: Optional[
+            Callable[[Tuple[str, ...], StateSnapshot, float, Optional[float]], str]
+        ] = None,
+        prefix: str = "FINAL",
+    ) -> None:
+        if formatter is not None and not callable(formatter):
+            raise ContractViolation("formatter must be callable or None")
+        if not isinstance(prefix, str) or not prefix.strip():
+            raise ContractViolation("prefix must be a non-empty string")
+        self._lock = threading.Lock()
+        self._formatter = formatter
+        self._prefix = prefix
+        self._calls: List[
+            Tuple[Tuple[str, ...], StateSnapshot, float, Optional[float]]
+        ] = []
+
+    @property
+    def calls(
+        self,
+    ) -> Tuple[Tuple[Tuple[str, ...], StateSnapshot, float, Optional[float]], ...]:
+        """Return recorded (golden_trajectory, final_snapshot, temperature, timeout) calls."""
+        with self._lock:
+            return tuple(self._calls)
+
+    @property
+    def recorded_timeouts(self) -> Tuple[Optional[float], ...]:
+        """Return recorded optional timeout arguments in invocation order."""
+        with self._lock:
+            return tuple(entry[3] for entry in self._calls)
+
+    @property
+    def call_count(self) -> int:
+        """Return total number of execute invocations."""
+        with self._lock:
+            return len(self._calls)
+
+    @property
+    def last_trajectory(self) -> Optional[Tuple[str, ...]]:
+        """Return the most recently executed Golden Trajectory tuple, or None."""
+        with self._lock:
+            return self._calls[-1][0] if self._calls else None
+
+    @property
+    def last_snapshot(self) -> Optional[StateSnapshot]:
+        """Return the most recently executed terminal StateSnapshot, or None."""
+        with self._lock:
+            return self._calls[-1][1] if self._calls else None
+
+    def execute(
+        self,
+        golden_trajectory: Sequence[str],
+        final_snapshot: StateSnapshot,
+        *,
+        temperature: float = DEFAULT_EXECUTOR_TEMPERATURE,
+        timeout: Optional[float] = None,
+    ) -> str:
+        """Record Golden Trajectory with timeout and synthesize a deterministic answer."""
+        temp_f = validate_temperature(temperature, "temperature")
+        valid_snap = _validate_snapshot(final_snapshot, "final_snapshot")
+        traj_tuple = _validate_golden_trajectory(golden_trajectory)
+        timeout_f = _validate_optional_timeout(timeout, "timeout")
+
+        if self._formatter is not None:
+            output = self._formatter(traj_tuple, valid_snap, temp_f, timeout_f)
+            if not isinstance(output, str) or not output.strip():
+                raise ContractViolation(
+                    "FinalExecutor formatter must return a non-empty string"
+                )
+        else:
+            path_text = " -> ".join(traj_tuple)
+            output = (
+                f"{self._prefix}[{path_text}] @ {valid_snap.node_id}: {valid_snap.goal}"
+            )
+
+        with self._lock:
+            self._calls.append((traj_tuple, valid_snap, temp_f, timeout_f))
+        return output
