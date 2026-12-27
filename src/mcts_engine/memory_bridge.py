@@ -29,6 +29,16 @@ ALLOWED_RAG_SUBCOMMANDS = frozenset({"explorer", "planner"})
 ALLOWED_AC_SUBCOMMANDS = frozenset({"explorer", "planner"})
 
 _PATH_SPLIT_RE = re.compile(r"[/\\]+")
+_FORBIDDEN_AC_ROOT_CHARS = frozenset({os.pathsep, ":", ";", "\x00"})
+_MEMORY_PATH_FIELDS = (
+    "rag_root",
+    "rag_db",
+    "ac_root",
+    "ac_python",
+    "ac_config_dir",
+    "ac_local_config",
+    "ac_cwd",
+)
 _SENSITIVE_ENV_NAME_RE = re.compile(
     r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL)", re.IGNORECASE
 )
@@ -252,9 +262,35 @@ def _has_parent_traversal(token: str) -> bool:
         parts_to_check.append(rhs)
     for part in parts_to_check:
         segments = _PATH_SPLIT_RE.split(part)
-        if ".." in segments:
+        if any(seg.strip() == ".." for seg in segments):
             return True
     return False
+
+
+def _validate_config_paths(config: MemoryConfig) -> None:
+    """Reject '..' path traversal and separator injection across MemoryConfig path fields."""
+    for field_name in _MEMORY_PATH_FIELDS:
+        value = getattr(config, field_name)
+        if value is None:
+            continue
+        if not isinstance(value, str) or not value.strip():
+            raise ContractViolation(
+                f"memory {field_name} must be a non-empty string when provided"
+            )
+        if "\x00" in value:
+            raise ContractViolation(
+                f"null byte is forbidden in memory {field_name}"
+            )
+        if field_name == "ac_root" and any(
+            ch in value for ch in _FORBIDDEN_AC_ROOT_CHARS
+        ):
+            raise ContractViolation(
+                "path separator characters are forbidden in memory ac_root"
+            )
+        if _has_parent_traversal(value):
+            raise ContractViolation(
+                f"path traversal '..' is forbidden in memory {field_name}"
+            )
 
 
 def _has_forbidden_write_token(token: str) -> bool:
@@ -374,6 +410,7 @@ def build_rag_argv(config: MemoryConfig, query: str) -> Tuple[str, ...]:
     """Construct and validate read-only argv for the RAG adapter."""
     if not isinstance(query, str) or not query.strip():
         raise ConfigError("memory query must be a non-empty string")
+    _validate_config_paths(config)
     script_path = _resolve_rag_script(config.rag_root)
     argv: List[str] = [
         sys.executable,
@@ -394,6 +431,7 @@ def build_ac_argv(config: MemoryConfig, query: str) -> Tuple[str, ...]:
     """Construct and validate read-only argv for the Agent Context CLI."""
     if not isinstance(query, str) or not query.strip():
         raise ConfigError("memory query must be a non-empty string")
+    _validate_config_paths(config)
     python_exe = config.ac_python if config.ac_python is not None else sys.executable
     argv: List[str] = [
         python_exe,
@@ -545,10 +583,19 @@ def _build_ac_subprocess_env(
     config: MemoryConfig,
     base_env: Mapping[str, str],
 ) -> Dict[str, str]:
+    _validate_config_paths(config)
     sub_env = dict(base_env)
     sub_env["PYTHONDONTWRITEBYTECODE"] = "1"
     if config.ac_root is not None:
+        if any(ch in config.ac_root for ch in _FORBIDDEN_AC_ROOT_CHARS):
+            raise ContractViolation(
+                "path separator characters are forbidden in memory ac_root"
+            )
         ac_src = str(Path(config.ac_root) / "src")
+        if any(ch in ac_src for ch in _FORBIDDEN_AC_ROOT_CHARS):
+            raise ContractViolation(
+                "path separator characters are forbidden in computed PYTHONPATH entry"
+            )
         existing_pp = sub_env.get("PYTHONPATH", "")
         sub_env["PYTHONPATH"] = (
             f"{ac_src}{os.pathsep}{existing_pp}" if existing_pp else ac_src
@@ -568,6 +615,8 @@ def _run_layer(
     secrets: Sequence[str],
 ) -> Tuple[Tuple[str, ...], Optional[str]]:
     validated_argv = validate_readonly_argv(argv)
+    if cwd is not None and _has_parent_traversal(cwd):
+        raise ContractViolation("path traversal '..' is forbidden in memory cwd")
     try:
         proc = runner(
             validated_argv,
@@ -615,6 +664,7 @@ def load_dual_memory(
     environ: Optional[Mapping[str, str]] = None,
 ) -> MemoryLoadResult:
     """Load read-only memory in fixed order (RAG before AC) with fault tolerance."""
+    _validate_config_paths(config)
     if not config.any_enabled:
         return MemoryLoadResult()
 

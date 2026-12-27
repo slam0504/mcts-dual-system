@@ -322,6 +322,68 @@ class MemoryBridgeUnitTests(unittest.TestCase):
             load_dual_memory(cfg_write_kw, "check policy", runner=spy_runner)
         self.assertEqual(called, [])
 
+    # @bdd-scenario: @memory:readonly-guardrail
+    def test_ac_and_all_path_fields_reject_traversal_before_runner(self) -> None:
+        called = []
+
+        def spy_runner(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess:
+            called.append((args, kwargs))
+            return _ok_proc([], {"ok": True, "payload": {}})
+
+        path_cases = [
+            ("ac_root", "../other-repo", {"ac_enabled": True}),
+            ("ac_root_colon_sep", "safe:../other-repo", {"ac_enabled": True}),
+            ("ac_root_semicolon_sep", "safe;../other-repo", {"ac_enabled": True}),
+            ("ac_root_nul", "safe\x00other", {"ac_enabled": True}),
+            ("ac_cwd", "../other-workdir", {"ac_enabled": True}),
+            ("ac_root_with_rag", "../other-repo", {"rag_enabled": True, "rag_root": "rag", "rag_db": "rag.db", "ac_enabled": True}),
+            ("ac_root_colon_with_rag", "safe:../other-repo", {"rag_enabled": True, "rag_root": "rag", "rag_db": "rag.db", "ac_enabled": True}),
+            ("ac_root_semicolon_with_rag", "safe;../other-repo", {"rag_enabled": True, "rag_root": "rag", "rag_db": "rag.db", "ac_enabled": True}),
+            ("ac_cwd_with_rag", "../other-workdir", {"rag_enabled": True, "rag_root": "rag", "rag_db": "rag.db", "ac_enabled": True}),
+            ("rag_root", "../other-rag", {"rag_enabled": True}),
+            ("rag_db", "../other.db", {"rag_enabled": True}),
+            ("ac_python", "../bin/python3", {"ac_enabled": True}),
+            ("ac_config_dir", "../cfg", {"ac_enabled": True}),
+            ("ac_local_config", "../local.json", {"ac_enabled": True}),
+        ]
+        for label, bad_path, base_kwargs in path_cases:
+            field_name = (
+                "ac_root"
+                if label.startswith("ac_root")
+                else label.replace("_with_rag", "")
+            )
+            for require_memory in (False, True):
+                with self.subTest(case=label, require_memory=require_memory):
+                    kwargs = dict(base_kwargs)
+                    kwargs[field_name] = bad_path
+                    kwargs["require_memory"] = require_memory
+                    cfg = MemoryConfig(**kwargs)
+                    with self.assertRaises(ContractViolation):
+                        load_dual_memory(cfg, "check policy", runner=spy_runner, environ={})
+                    self.assertEqual(called, [])
+
+        for bad_ac_root in (
+            "../other-repo",
+            "safe:../other-repo",
+            "safe;../other-repo",
+            f"safe{os.pathsep}../other-repo",
+            "safe\x00other",
+        ):
+            with self.subTest(bad_ac_root=bad_ac_root):
+                cfg_bad_ac = MemoryConfig(ac_enabled=True, ac_root=bad_ac_root)
+                with self.assertRaises(ContractViolation):
+                    build_ac_argv(cfg_bad_ac, "query")
+                with self.assertRaises(ContractViolation):
+                    memory_bridge._build_ac_subprocess_env(cfg_bad_ac, {})
+                cfg_env = MemoryConfig.from_args_env(
+                    SimpleNamespace(), {ENV_AC_ROOT: bad_ac_root}
+                )
+                with self.assertRaises(ContractViolation):
+                    load_dual_memory(cfg_env, "query", runner=spy_runner, environ={})
+        with self.assertRaises(ContractViolation):
+            build_rag_argv(MemoryConfig(rag_enabled=True, rag_root="../other-rag"), "query")
+        self.assertEqual(called, [])
+
     # @bdd-scenario: @memory:order-rag-before-ac
     def test_fixed_order_rag_before_ac_and_summary_structure(self) -> None:
         calls: List[Dict[str, Any]] = []

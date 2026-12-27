@@ -424,6 +424,44 @@ class MemoryCliIntegrationTests(unittest.TestCase):
             self.assertIn("ContractViolation", proc_guard.stderr)
             self.assertEqual(server.request_count, req_before)
 
+    # @bdd-scenario: @memory:readonly-guardrail
+    def test_ac_path_traversal_via_env_and_cli_exits_nonzero_without_inference(self) -> None:
+        server = LocalChatServer()
+        server.start()
+        self.addCleanup(server.stop)
+
+        with _workspace_temp_dir() as root:
+            cases = [
+                ("env_ac_root", [], {ENV_AC_ROOT: "../other-repo"}),
+                ("env_ac_root_colon_sep", [], {ENV_AC_ROOT: "safe:../other-repo"}),
+                ("env_ac_root_semicolon_sep", [], {ENV_AC_ROOT: "safe;../other-repo"}),
+                ("cli_ac_root", ["--ac-root", "../other-repo"], None),
+                ("cli_ac_root_colon_sep", ["--ac-root", "safe:../other-repo"], None),
+                ("cli_ac_root_semicolon_sep", ["--ac-root", "safe;../other-repo"], None),
+                ("cli_ac_cwd", ["--ac-cwd", "../other-workdir"], None),
+            ]
+            for label, extra_args, extra_env in cases:
+                for require_flag in ([], ["--require-memory"]):
+                    with self.subTest(case=label, require_memory=bool(require_flag)):
+                        req_before = server.request_count
+                        proc = _run_cli(
+                            [
+                                "run",
+                                "--goal",
+                                "Attempt AC path traversal",
+                                "--system2-url",
+                                server.base_url,
+                                "--no-save-trajectory",
+                                *extra_args,
+                                *require_flag,
+                            ],
+                            cwd=root,
+                            extra_env=extra_env,
+                        )
+                        self.assertNotEqual(proc.returncode, 0)
+                        self.assertIn("ContractViolation", proc.stderr)
+                        self.assertEqual(server.request_count, req_before)
+
     # @bdd-scenario: @memory:fault-tolerance
     def test_missing_rag_db_soft_degrades_and_require_memory_exits_nonzero(self) -> None:
         server = LocalChatServer()
