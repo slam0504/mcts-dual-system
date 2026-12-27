@@ -27,3 +27,7 @@ class PrivateDirUnavailable(EngineError):
 
 class UnsafePrivatePath(EngineError):
     """Raised when a private path or tree_id fails traversal or symlink checks."""
+
+
+class MemoryUnavailable(EngineError):
+    """Raised when required external dual-memory sources fail or time out."""

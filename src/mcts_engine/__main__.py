@@ -29,6 +29,7 @@ from mcts_engine.engine import DecisionEngine
 from mcts_engine.errors import ConfigError, ContractViolation, EngineError, UnsafePrivatePath
 from mcts_engine.fake_evaluator import FakeFastEvaluator
 from mcts_engine.kevh_bridge import KevhRedlineGuard, run_with_redline_guard
+from mcts_engine.memory_bridge import MemoryConfig, MemoryLoadResult, load_dual_memory
 from mcts_engine.rollback import ROLLBACK_ENV_VAR
 from mcts_engine.system2_gateway import (
     HttpChatGateway,
@@ -211,6 +212,75 @@ def build_parser() -> argparse.ArgumentParser:
         "--search-tree-rel-path",
         default=None,
         help="Optional relative path inside private dir for search tree snapshot output.",
+    )
+    run_parser.add_argument(
+        "--memory-rag",
+        action="store_true",
+        default=False,
+        help="Enable read-only RAG memory retrieval before System 1/2 execution.",
+    )
+    run_parser.add_argument(
+        "--memory-ac",
+        action="store_true",
+        default=False,
+        help="Enable read-only Agent Context memory retrieval after RAG.",
+    )
+    run_parser.add_argument(
+        "--rag-root",
+        default=None,
+        help="Optional RAG harness root directory (overrides WORKFLOW_RAG_HARNESS_ROOT).",
+    )
+    run_parser.add_argument(
+        "--rag-db",
+        default=None,
+        help="Optional RAG database path (overrides WORKFLOW_RAG_DB).",
+    )
+    run_parser.add_argument(
+        "--rag-project",
+        default=None,
+        help="Optional RAG project identifier.",
+    )
+    run_parser.add_argument(
+        "--ac-root",
+        default=None,
+        help="Optional Agent Context root directory (overrides WORKFLOW_AC_ROOT).",
+    )
+    run_parser.add_argument(
+        "--ac-python",
+        default=None,
+        help="Optional Python executable for Agent Context CLI (overrides WORKFLOW_AC_PYTHON).",
+    )
+    run_parser.add_argument(
+        "--ac-config-dir",
+        default=None,
+        help="Optional Agent Context config directory (overrides WORKFLOW_AC_CONFIG_DIR).",
+    )
+    run_parser.add_argument(
+        "--ac-local-config",
+        default=None,
+        help="Optional Agent Context local config path (overrides WORKFLOW_AC_LOCAL_CONFIG).",
+    )
+    run_parser.add_argument(
+        "--ac-cwd",
+        default=None,
+        help="Optional working directory for Agent Context CLI.",
+    )
+    run_parser.add_argument(
+        "--memory-query",
+        default=None,
+        help="Optional query text for dual-memory retrieval (defaults to --goal).",
+    )
+    run_parser.add_argument(
+        "--memory-timeout",
+        type=float,
+        default=None,
+        help="Per-layer dual-memory subprocess timeout in seconds (default: 10.0).",
+    )
+    run_parser.add_argument(
+        "--require-memory",
+        action="store_true",
+        default=False,
+        help="Fail closed if any enabled dual-memory layer fails or times out.",
     )
 
     export_parser = subparsers.add_parser(
@@ -505,6 +575,12 @@ def _handle_run(
     else:
         cfg = _default_shadow_config()
 
+    memory_cfg = MemoryConfig.from_args_env(args, effective_env)
+    if args.memory_query is not None and (
+        not isinstance(args.memory_query, str) or not args.memory_query.strip()
+    ):
+        raise ConfigError("memory_query must not be empty")
+
     save_trajectory = not bool(args.no_save_trajectory)
     save_search_tree = bool(
         args.save_search_tree or args.search_tree_rel_path is not None
@@ -577,9 +653,29 @@ def _handle_run(
         env=effective_env,
     )
 
-    domain_rules = tuple(args.domain_rule) if args.domain_rule else ()
-    constraints = tuple(args.constraint) if args.constraint else ()
-    retrieved_data = tuple(args.retrieved_data) if args.retrieved_data else ()
+    manual_domain_rules = tuple(args.domain_rule) if args.domain_rule else ()
+    manual_constraints = tuple(args.constraint) if args.constraint else ()
+    manual_retrieved_data = tuple(args.retrieved_data) if args.retrieved_data else ()
+
+    memory_result: Optional[MemoryLoadResult] = None
+    if memory_cfg.any_enabled:
+        memory_query = (
+            args.memory_query.strip()
+            if args.memory_query is not None
+            else args.goal
+        )
+        memory_result = load_dual_memory(
+            memory_cfg,
+            memory_query,
+            environ=effective_env,
+        )
+        domain_rules = manual_domain_rules + memory_result.domain_rules
+        constraints = manual_constraints + memory_result.constraints
+        retrieved_data = manual_retrieved_data + memory_result.retrieved_data
+    else:
+        domain_rules = manual_domain_rules
+        constraints = manual_constraints
+        retrieved_data = manual_retrieved_data
 
     if guard is not None:
         result = run_with_redline_guard(
@@ -615,7 +711,7 @@ def _handle_run(
         )
 
     traj_outcome = result.trajectory_outcome
-    return {
+    payload: Dict[str, Any] = {
         "command": "run",
         "tree_id": args.tree_id,
         "stop_reason": result.stop_reason,
@@ -636,6 +732,9 @@ def _handle_run(
             str(written_tree_path) if written_tree_path is not None else None
         ),
     }
+    if memory_result is not None:
+        payload["memory_context"] = memory_result.to_summary()
+    return payload
 
 
 def _handle_export(

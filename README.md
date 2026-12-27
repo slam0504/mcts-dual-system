@@ -89,6 +89,7 @@
   ```
   - 支援 `--system1 fake`（內建離線 `FakeFastEvaluator`）或 `--system1 http --system1-url <url>`（`HttpSystemOneTransport`）。
   - 選填 `--config` 載入 `engine-config` JSON；選填 `--node-id`、`--kevh-root`、`--kevh-registry` 與 `--require-kevh` 於推論前執行 `kevh` 紅線層級檢核；預設寫入私密軌跡（可用 `--no-save-trajectory` 停用）。
+  - 選填雙層唯讀記憶載入（固定先 RAG 後 AC）：`--memory-rag`、`--memory-ac`、`--rag-root`、`--rag-db`、`--rag-project`、`--ac-root`、`--ac-python`、`--ac-config-dir`、`--ac-local-config`、`--ac-cwd`、`--memory-query`（預設取 `--goal`）、`--memory-timeout`（預設 `10.0` 秒，須為正有限數）、`--require-memory`。啟用時（顯式 CLI 旗標或設定非空對應環境變數）將手動規則置於最前並附加記憶結果，於輸出 JSON 附帶 `memory_context` 摘要；未啟用任何記憶旗標或環境變數時不執行載入亦不輸出 `memory_context`。預設採軟降級（記錄 `warnings` 繼續推演），加上 `--require-memory` 時任一啟用層失敗即 fail-closed 退出；若參數觸犯寫入關鍵字或 `..` 路徑穿越護欄，一律以 `ContractViolation` 中止。
 - **`export`**：依顯式 `--task-map`（`tree_id` 對應 `task_id`）匯出 `expert_train.jsonl`、`expert_val.jsonl`、`dpo_train.jsonl` 與 `dpo_val.jsonl` 至私密目錄：
   ```sh
   PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m mcts_engine export \
@@ -115,6 +116,7 @@
 - `KEV_HARNESS_PRIVATE_DIR`：控制 Local Overlay 私密目錄路徑（未設定時預設使用儲存庫內未追蹤之 `.private/`，設定為空字串或空白時進入強制公開模式並拒絕寫入私密資料）。
 - `MCTS_SYSTEM2_API_KEY`：System 2 HTTP 通道預設讀取之環境變數名稱（亦可用 `--api-key-env` 指定其他變數名稱）；請透過執行期環境注入，切勿將憑證字面量寫入追蹤檔案。
 - `KEVH_L1_ENABLED`：System 1 秒級回滾開關環境變數，設為停用值時將立即中止 L1 流量並退回純本地保護策略。
+- `WORKFLOW_RAG_HARNESS_ROOT`、`WORKFLOW_RAG_DB`、`WORKFLOW_AC_ROOT`、`WORKFLOW_AC_PYTHON`、`WORKFLOW_AC_CONFIG_DIR`、`WORKFLOW_AC_LOCAL_CONFIG`：雙層唯讀記憶載入器之環境變數；任一變數存在且非空時會自動啟用對應記憶層（RAG 或 AC）並填入預設路徑，顯式 CLI 旗標與參數仍優先覆寫環境變數。
 
 ## 純識別碼匯出紀錄之用途限制
 
