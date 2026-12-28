@@ -114,7 +114,7 @@ class PackageSchemaDriftTests(unittest.TestCase):
             set(digests.keys()),
             {f"{name}.schema.json" for name in schema_check.REQUIRED_SCHEMAS},
         )
-        self.assertEqual(len(digests), 5)
+        self.assertEqual(len(digests), len(schema_check.REQUIRED_SCHEMAS))
 
         root_copy = scratch / "root_schemas"
         pkg_copy = scratch / "pkg_schemas"

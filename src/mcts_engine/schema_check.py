@@ -17,6 +17,7 @@ REQUIRED_SCHEMAS: Tuple[str, ...] = (
     "search-tree",
     "trajectory",
     "engine-config",
+    "distill_bridge",
 )
 
 SUPPORTED_VALIDATION_KEYWORDS: FrozenSet[str] = frozenset(
