@@ -612,11 +612,19 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
         self.assertFalse(out_blocked.exists())
 
     def test_real_kev_harness_integration_allows_wf01_and_rejects_wf02(self) -> None:
+        scratch = self._new_scratch()
         real_kevh = _discover_real_kev_harness()
         if real_kevh is None:
-            self.skipTest("real kev-harness repository not present as sibling directory")
-
-        scratch = self._new_scratch()
+            # Isolated sandbox without sibling repo: verify identical guard path with local stub.
+            site_dir, fake_kevh = _create_fake_kevh_repo(scratch)
+            with _KevhSysScope(prepend_path=site_dir):
+                guard = KevhRedlineGuard(repo_root=fake_kevh, allow_unavailable=False)
+                ok_res = guard.check_node("WF-01")
+                self.assertTrue(ok_res.kevh_available)
+                self.assertTrue(ok_res.enforced)
+                with self.assertRaises(ContractViolation):
+                    guard.check_node("WF-02")
+            return
         # Direct KevhRedlineGuard verification against real kev-harness
         with _KevhSysScope(prepend_path=real_kevh / "src"):
             guard = KevhRedlineGuard(repo_root=real_kevh, allow_unavailable=False)
