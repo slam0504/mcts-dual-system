@@ -4,8 +4,8 @@
 - **階段分支**：`feat/enforce-active-promotion-gate-p1`（已推送至 `origin`）
 - **Worktree 路徑**：`/Users/eason/playground/mcts-dual-system-p1`
 - **基準 SHA（`enforce-active-promotion-gate-base-v1`）**：`3814fc709ca33b5eba10987230e9173dbfb76539`
-- **受審 SHA（HEAD，R2）**：`98bb0a1184a4dc5f758244f2b839e12cddb41c56`（前輪 R1：`8e51df1efdc5772965f102cdedcf5a4fa3884732`）
-- **狀態**：已完成 R1 阻塞項修正、全量驗收與推送，工作樹乾淨，待獨立覆審
+- **受審 SHA（HEAD，R3）**：`239b9ecf31b4ff73eb3cdd88a4f21325a272245c`（前輪 R2：`98bb0a1184a4dc5f758244f2b839e12cddb41c56`；R1：`8e51df1efdc5772965f102cdedcf5a4fa3884732`）
+- **狀態**：已完成 R2 阻塞項修正、指定驗收與推送，工作樹乾淨，待獨立覆審
 
 ## 規劃書依據
 - **規劃書**：`/Users/eason/playground/mcts-dual-system-records/enforce-active-promotion-gate/plan.md`（`enforce-active-promotion-gate-plan-v1`）
@@ -32,3 +32,13 @@
   - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -v` → exit `0`（319 tests OK）
   - `PYTHONDONTWRITEBYTECODE=1 python3 scripts/verify_arch.py --all` → exit `0`（PASS）
   - `git diff --check` → exit `0`；`git interpret-trailers --parse` 含 `Refs: enforce-active-promotion-gate-plan-v1` 與 `Phase: enforce-active-promotion-gate-p1`；`git ls-remote origin refs/heads/feat/enforce-active-promotion-gate-p1` 為 `98bb0a1184a4dc5f758244f2b839e12cddb41c56`
+
+## R3 修正與實測驗證結果（at `239b9ecf31b4ff73eb3cdd88a4f21325a272245c`）
+- **修正內容**：
+  1. `src/mcts_engine/shadow.py`：新增 `_safe_repr(value: Any) -> str`（嘗試 `repr(value)`，若觸發 `Exception` 則回傳 `f"<{type(value).__name__}>"`），將 `ShadowGate.can_promote()` 與 `ShadowGate.assert_active_promotion()` 中格式化 `ece`／欄位值的 `{...!r}` 改用 `_safe_repr(...)`，避免 `ece = 10**5000` 等超長整數於錯誤訊息格式化時再次拋出 `ValueError: Exceeds the limit (4300 digits)`。
+  2. `tests/test_p3_promotion_gate.py`：於 `ShadowGatePromotionTests.test_active_mode_rejects_overflow_and_signaling_nan_ece_as_contract_violation` 與 `DecisionEnginePromotionGateTests.test_active_engine_rejects_overflow_ece_as_contract_violation` 補上 `10**5000`（及 `-10**5000`）回歸測試，斷言皆拋出 `ContractViolation`。
+- **實測結果（`/opt/homebrew/bin/python3` 3.15.2）**：
+  - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /opt/homebrew/bin/python3 -B -m unittest tests/test_p3_promotion_gate.py tests/test_p3_calibration.py tests/test_engine_decision.py -v` → exit `0`（16 tests OK）
+  - `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -B scripts/verify_arch.py --all` → exit `0`（PASS）
+  - `ShadowGate("active", ece_max=0.04).assert_active_promotion({"sample_count": 1, "human_approved": True, "ece": 10**5000})` → 拋出 `ContractViolation: ece must be finite and within [0.0, 1.0], got <int>`
+  - `git diff --check` → exit `0`；`git interpret-trailers --parse` 含 `Refs: enforce-active-promotion-gate-plan-v1` 與 `Phase: enforce-active-promotion-gate-p1`；`git ls-remote origin refs/heads/feat/enforce-active-promotion-gate-p1` 為 `239b9ecf31b4ff73eb3cdd88a4f21325a272245c`；工作樹乾淨（`git status --porcelain --untracked-files=all` 無輸出）
