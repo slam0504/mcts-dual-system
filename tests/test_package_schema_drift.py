@@ -37,7 +37,7 @@ def _record_source(test_case: unittest.TestCase, case_id: str, detail: str) -> N
 def compare_schema_directories(
     packaged_dir: Path,
     root_dir: Path,
-    required_names: Sequence[str] = schema_check.REQUIRED_SCHEMAS,
+    required_names: Sequence[str] = schema_check.ALL_PACKAGED_SCHEMAS,
 ) -> Tuple[List[str], Dict[str, str]]:
     """Verify packaged and root schema directories contain identical non-symlink .schema.json files."""
     issues: List[str] = []
@@ -112,9 +112,9 @@ class PackageSchemaDriftTests(unittest.TestCase):
         self.assertEqual(issues, [], f"unexpected schema drift: {issues}")
         self.assertEqual(
             set(digests.keys()),
-            {f"{name}.schema.json" for name in schema_check.REQUIRED_SCHEMAS},
+            {f"{name}.schema.json" for name in schema_check.ALL_PACKAGED_SCHEMAS},
         )
-        self.assertEqual(len(digests), 5)
+        self.assertEqual(len(digests), len(schema_check.ALL_PACKAGED_SCHEMAS))
 
         root_copy = scratch / "root_schemas"
         pkg_copy = scratch / "pkg_schemas"

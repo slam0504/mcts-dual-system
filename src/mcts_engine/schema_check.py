@@ -19,6 +19,10 @@ REQUIRED_SCHEMAS: Tuple[str, ...] = (
     "engine-config",
 )
 
+BRIDGE_SCHEMAS: Tuple[str, ...] = ("distill_bridge",)
+
+ALL_PACKAGED_SCHEMAS: Tuple[str, ...] = REQUIRED_SCHEMAS + BRIDGE_SCHEMAS
+
 SUPPORTED_VALIDATION_KEYWORDS: FrozenSet[str] = frozenset(
     {
         "type",
