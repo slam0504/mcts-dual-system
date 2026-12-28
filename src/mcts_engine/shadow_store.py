@@ -1,3 +1,15 @@
+"""Private .private/ persistence for genuine System 1 ShadowObservation records.
+
+This module extracts calibration-compatible observations exclusively from real
+System 1 side-channel evaluations (``DecisionEngine.shadow_observations``),
+never from L2 search-tree values and never by synthesizing placeholder samples.
+
+Single-writer contract: ``persist_shadow_observations(..., append=True)`` uses
+non-symlink read-modify-atomic-replace with inode verification and no
+cross-process file lock. Callers enabling ``append=True`` must enforce a single
+writer per target file.
+"""
+
 from __future__ import annotations
 
 import json
@@ -14,7 +26,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 
 from mcts_engine import overlay, shadow
 from mcts_engine.errors import ContractViolation, UnsafePrivatePath
-from mcts_engine.models import EngineResult
+from mcts_engine.models import ChoiceResult
+from mcts_engine.parallel import RoundEvaluation
 
 SHADOW_OBSERVATION_SCHEMA_VERSION = 1
 DEFAULT_SHADOW_OBS_REL_PATH = "shadow/observations.jsonl"
@@ -307,109 +320,107 @@ def serialize_shadow_observations(
     return encoded, tuple(validated)
 
 
-def extract_shadow_observations_from_result(
-    result: EngineResult,
+def _infer_round_parent_node_id(
+    round_eval: RoundEvaluation,
+    round_index: int,
+) -> str:
+    for child_eval in round_eval.retained_evaluations:
+        child_nid = child_eval.snapshot.node_id
+        action_id = child_eval.action_id
+        suffix = f":{action_id}"
+        if child_nid.endswith(suffix) and len(child_nid) > len(suffix):
+            return child_nid[: -len(suffix)]
+        parts = child_nid.rsplit(":", 1)
+        if (
+            len(parts) == 2
+            and parts[1].isdigit()
+            and parts[0].endswith(suffix)
+            and len(parts[0]) > len(suffix)
+        ):
+            return parts[0][: -len(suffix)]
+    return f"round-{round_index}"
+
+
+def extract_shadow_observations(
+    shadow_observations: Sequence[RoundEvaluation],
     *,
     tree_id: str,
+    effective_mode: str = "shadow",
+    stop_reason: Optional[str] = None,
+    viable: Optional[bool] = None,
     recorded_at: Optional[str] = None,
 ) -> Tuple[ShadowObservation, ...]:
-    """Extract validated ShadowObservation records from a completed EngineResult."""
-    if not isinstance(result, EngineResult):
-        raise ContractViolation("result must be an EngineResult instance")
+    """Extract validated ShadowObservation records from real System 1 RoundEvaluations.
+
+    Fails closed with ContractViolation whenever ``shadow_observations`` is empty
+    or contains no genuine System 1 Choice predictions (never falls back to L2
+    search-tree values and never synthesizes placeholder observations).
+    """
+    if isinstance(
+        shadow_observations, (str, bytes, bytearray, Mapping)
+    ) or not isinstance(shadow_observations, Sequence):
+        raise ContractViolation(
+            "shadow_observations must be a sequence of RoundEvaluation records"
+        )
     safe_tree_id = overlay.validate_tree_id(tree_id)
     timestamp = _utc_now_iso() if recorded_at is None else recorded_at
 
+    if len(shadow_observations) == 0:
+        raise ContractViolation(
+            "no System 1 shadow observations available to persist (fail-closed on empty sample)"
+        )
+
     observations: List[ShadowObservation] = []
     seen_ids: Set[str] = set()
-    snapshot = result.search_tree_snapshot
-    if isinstance(snapshot, Mapping):
-        raw_nodes = snapshot.get("nodes")
-        if isinstance(raw_nodes, Sequence) and not isinstance(raw_nodes, (str, bytes)):
-            for node in raw_nodes:
-                if not isinstance(node, Mapping):
-                    continue
-                node_id = node.get("node_id")
-                if not isinstance(node_id, str) or not node_id.strip():
-                    continue
-                raw_cands = node.get("candidate_actions")
-                emitted_for_node = False
-                if isinstance(raw_cands, Sequence) and not isinstance(
-                    raw_cands, (str, bytes)
-                ):
-                    for cand in raw_cands:
-                        if not isinstance(cand, Mapping):
-                            continue
-                        action_id = cand.get("action_id")
-                        prob = cand.get("probability")
-                        if (
-                            isinstance(action_id, str)
-                            and action_id.strip()
-                            and prob is not None
-                        ):
-                            sid = f"{safe_tree_id}:{node_id}:{action_id}"
-                            if sid in seen_ids:
-                                continue
-                            seen_ids.add(sid)
-                            observations.append(
-                                ShadowObservation(
-                                    sample_id=sid,
-                                    predicted_probability=prob,
-                                    tree_id=safe_tree_id,
-                                    node_id=node_id,
-                                    action_id=action_id,
-                                    recorded_at=timestamp,
-                                    effective_mode=result.effective_mode,
-                                    shadow_only=True,
-                                    safety_flags=shadow.FIXED_SHADOW_FLAGS,
-                                    stop_reason=result.stop_reason,
-                                    viable=result.viable,
-                                )
-                            )
-                            emitted_for_node = True
-                if not emitted_for_node:
-                    visits = node.get("visits", 0)
-                    value_sum = node.get("value_sum", 0.0)
-                    if (
-                        not isinstance(visits, bool)
-                        and isinstance(visits, int)
-                        and visits > 0
-                        and not isinstance(value_sum, bool)
-                        and isinstance(value_sum, (int, float))
-                    ):
-                        mean_val = float(value_sum) / float(visits)
-                        if math.isfinite(mean_val) and 0.0 <= mean_val <= 1.0:
-                            sid = f"{safe_tree_id}:{node_id}"
-                            if sid not in seen_ids:
-                                seen_ids.add(sid)
-                                observations.append(
-                                    ShadowObservation(
-                                        sample_id=sid,
-                                        predicted_probability=mean_val,
-                                        tree_id=safe_tree_id,
-                                        node_id=node_id,
-                                        recorded_at=timestamp,
-                                        effective_mode=result.effective_mode,
-                                        shadow_only=True,
-                                        safety_flags=shadow.FIXED_SHADOW_FLAGS,
-                                        stop_reason=result.stop_reason,
-                                        viable=result.viable,
-                                    )
-                                )
+    for round_idx, round_eval in enumerate(shadow_observations):
+        if not isinstance(round_eval, RoundEvaluation):
+            raise ContractViolation(
+                f"shadow_observations[{round_idx}] must be a RoundEvaluation instance"
+            )
+        choice_res = round_eval.choice_result
+        if not isinstance(choice_res, ChoiceResult):
+            raise ContractViolation(
+                f"shadow_observations[{round_idx}].choice_result must be a ChoiceResult instance"
+            )
+        # Never persist L2 fallback probabilities or un-dispatched rounds as System 1 shadow data.
+        if choice_res.source == "fallback" or round_eval.dispatched_system1_calls <= 0:
+            continue
+        if (
+            not isinstance(choice_res.probabilities, Mapping)
+            or len(choice_res.probabilities) == 0
+        ):
+            continue
+
+        parent_node_id = _infer_round_parent_node_id(round_eval, round_idx)
+        for action_id, prob in choice_res.probabilities.items():
+            clean_action_id = _validate_non_empty_token(
+                action_id, field_name="action_id"
+            )
+            sid = f"{safe_tree_id}:{parent_node_id}:{clean_action_id}"
+            if sid in seen_ids:
+                raise ContractViolation(
+                    f"duplicate sample_id in shadow observations: {sid!r}"
+                )
+            seen_ids.add(sid)
+            observations.append(
+                ShadowObservation(
+                    sample_id=sid,
+                    predicted_probability=prob,
+                    tree_id=safe_tree_id,
+                    node_id=parent_node_id,
+                    action_id=clean_action_id,
+                    recorded_at=timestamp,
+                    effective_mode=effective_mode,
+                    shadow_only=True,
+                    safety_flags=shadow.FIXED_SHADOW_FLAGS,
+                    stop_reason=stop_reason,
+                    viable=viable,
+                )
+            )
 
     if not observations:
-        observations.append(
-            ShadowObservation(
-                sample_id=f"{safe_tree_id}:root",
-                predicted_probability=1.0 if result.viable else 0.0,
-                tree_id=safe_tree_id,
-                node_id="root",
-                recorded_at=timestamp,
-                effective_mode=result.effective_mode,
-                shadow_only=True,
-                safety_flags=shadow.FIXED_SHADOW_FLAGS,
-                stop_reason=result.stop_reason,
-                viable=result.viable,
-            )
+        raise ContractViolation(
+            "no System 1 shadow observations available to persist (fail-closed on empty sample)"
         )
     return tuple(observations)
 
@@ -634,7 +645,12 @@ def persist_shadow_observations(
     before_replace_hook: Optional[Callable[[Path], None]] = None,
     before_commit_hook: Optional[Callable[[Path], None]] = None,
 ) -> ShadowObservationPersistenceOutcome:
-    """Validate and atomically persist shadow observations strictly inside .private/."""
+    """Validate and atomically persist shadow observations strictly inside .private/.
+
+    Single-writer contract: ``append=True`` performs a non-locking read-modify-
+    atomic-replace with inode checks and must only be used by a single writer
+    per target file.
+    """
     new_bytes, validated = serialize_shadow_observations(observations)
     attempted = len(validated)
 
@@ -655,6 +671,7 @@ def persist_shadow_observations(
             raise UnsafePrivatePath(
                 f"target private file {clean_rel.as_posix()!r} already exists; refusing to overwrite existing data"
             )
+        # Single-writer contract: read-modify-atomic-replace assumes no concurrent writers.
         existing_bytes, existing_st = _read_existing_jsonl_non_symlink(
             resolved_target,
             {obs.sample_id for obs in validated},

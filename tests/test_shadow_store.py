@@ -6,12 +6,16 @@ import math
 import os
 import sys
 import unittest
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src"
 TESTS_DIR = Path(__file__).resolve().parent
+FIXTURES_DIR = REPO_ROOT / "fixtures"
+SCHEMAS_DIR = REPO_ROOT / "schemas"
 
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -23,15 +27,26 @@ if str(TESTS_DIR) not in sys.path:
 import helpers
 from mcts_engine import __main__ as cli_main
 from mcts_engine import calibration, shadow_store
+from mcts_engine.config import load_config
+from mcts_engine.engine import DecisionEngine
 from mcts_engine.errors import (
     ContractViolation,
     ForcedPublicMode,
     PrivateDirUnavailable,
     UnsafePrivatePath,
 )
+from mcts_engine.fake_evaluator import FakeFastEvaluator
 from mcts_engine.local_llm_server import LocalChatServer
-from mcts_engine.models import EngineResult
+from mcts_engine.local_server import LocalSystemOneServer
+from mcts_engine.models import (
+    Candidate,
+    ChoiceResult,
+    NoulResult,
+    ScoreResult,
+    StateSnapshot,
+)
 from mcts_engine.overlay import PRIVATE_DIR_ENV
+from mcts_engine.parallel import ChildNodeEvaluation, RoundEvaluation
 from mcts_engine.rollback import ROLLBACK_ENV_VAR
 from mcts_engine.shadow import FIXED_SHADOW_FLAGS
 
@@ -156,26 +171,129 @@ class ShadowObservationDomainTests(unittest.TestCase):
         with self.assertRaises(ContractViolation):
             shadow_store.serialize_shadow_observations([obs, obs])
 
-    def test_extract_shadow_observations_from_engine_result_fallback(self) -> None:
-        result = EngineResult(
-            stop_reason="max_iterations",
-            viable=False,
-            final_output=None,
-            golden_trajectory=(),
-            iterations=1,
-            system1_calls_after_rollback=0,
-            effective_mode="shadow",
-            search_tree_snapshot=None,
+    def test_extract_shadow_observations_fails_closed_on_empty_or_fallback_only(
+        self,
+    ) -> None:
+        self.assertFalse(
+            hasattr(shadow_store, "extract_shadow_observations_from_result")
         )
-        extracted = shadow_store.extract_shadow_observations_from_result(
-            result,
-            tree_id="tree-fallback",
+        with self.assertRaises(ContractViolation):
+            shadow_store.extract_shadow_observations(
+                [],
+                tree_id="tree-empty",
+                recorded_at="2026-12-28T00:00:00Z",
+            )
+
+        fallback_round = RoundEvaluation(
+            choice_result=ChoiceResult(
+                probabilities={"a": 0.75, "b": 0.25},
+                ranked_top_k=("a", "b"),
+                selected_choice="a",
+                source="fallback",
+            ),
+            retained_evaluations=(),
+            pruned_action_ids=(),
+            timed_out=False,
+            degraded=True,
+            dispatched_system1_calls=0,
+            elapsed_ms=1.0,
+            reserve_s=0.0,
+            eval_deadline=1.0,
+            round_deadline=1.0,
+        )
+        with self.assertRaises(ContractViolation):
+            shadow_store.extract_shadow_observations(
+                [fallback_round],
+                tree_id="tree-fallback-only",
+                recorded_at="2026-12-28T00:00:00Z",
+            )
+
+        zero_dispatch_round = replace(
+            fallback_round,
+            choice_result=ChoiceResult(
+                probabilities={"a": 0.75, "b": 0.25},
+                ranked_top_k=("a", "b"),
+                selected_choice="a",
+                source="system1",
+            ),
+            dispatched_system1_calls=0,
+        )
+        with self.assertRaises(ContractViolation):
+            shadow_store.extract_shadow_observations(
+                [zero_dispatch_round],
+                tree_id="tree-nodispatch",
+                recorded_at="2026-12-28T00:00:00Z",
+            )
+
+    def test_extract_shadow_observations_reads_real_system1_round_evaluations(
+        self,
+    ) -> None:
+        child_snap = StateSnapshot(
+            goal="Solve task",
+            history=("a: alpha",),
+            node_id="root:a:3",
+            depth=1,
+        )
+        child_eval = ChildNodeEvaluation(
+            action_id="a",
+            snapshot=child_snap,
+            noul_result=NoulResult(
+                viability_probability=0.95,
+                goal_probability=0.2,
+                outcome="continue",
+                early_stop=False,
+                applied_thresholds={
+                    "viability_fail_threshold": 0.1,
+                    "goal_reached_threshold": 0.95,
+                },
+                source="system1",
+            ),
+            score_result=ScoreResult(
+                score=7.0, normalized_value=6.0 / 9.0, source="system1"
+            ),
+            normalized_value=6.0 / 9.0,
+            is_terminal=False,
+            terminal_reason=None,
+            degraded=False,
+        )
+        real_round = RoundEvaluation(
+            choice_result=ChoiceResult(
+                probabilities={"a": 0.1, "b": 0.9},
+                ranked_top_k=("b", "a"),
+                selected_choice="b",
+                source="system1",
+            ),
+            retained_evaluations=(child_eval,),
+            pruned_action_ids=("b",),
+            timed_out=False,
+            degraded=False,
+            dispatched_system1_calls=3,
+            elapsed_ms=10.0,
+            reserve_s=0.1,
+            eval_deadline=1.0,
+            round_deadline=2.0,
+        )
+        extracted = shadow_store.extract_shadow_observations(
+            (real_round,),
+            tree_id="tree-real",
+            effective_mode="shadow",
+            stop_reason="goal_reached",
+            viable=True,
             recorded_at="2026-12-28T00:00:00Z",
         )
-        self.assertEqual(len(extracted), 1)
-        self.assertEqual(extracted[0].sample_id, "tree-fallback:root")
-        self.assertEqual(extracted[0].predicted_probability, 0.0)
-        self.assertTrue(extracted[0].shadow_only)
+        self.assertEqual(len(extracted), 2)
+        self.assertEqual(
+            [item.sample_id for item in extracted],
+            ["tree-real:root:a", "tree-real:root:b"],
+        )
+        self.assertEqual(
+            [item.predicted_probability for item in extracted],
+            [0.1, 0.9],
+        )
+        for item in extracted:
+            self.assertEqual(item.node_id, "root")
+            self.assertIs(item.shadow_only, True)
+            self.assertEqual(dict(item.safety_flags), dict(FIXED_SHADOW_FLAGS))
 
 
 class ShadowObservationPersistenceTests(unittest.TestCase):
@@ -348,6 +466,111 @@ class ShadowObservationPersistenceTests(unittest.TestCase):
             )
         self.assertEqual(list(private_dir.iterdir()), [])
 
+    def test_source_separation_adversarial_engine_to_store(self) -> None:
+        """System 1 shadow probabilities (0.1/0.9) must never be replaced by L2 tree values (0.75/0.25)."""
+        _, repo_root, private_dir = self._make_repo(create_private=True)
+        base_cfg = load_config(
+            FIXTURES_DIR / "engine-config" / "valid-shadow.json",
+            schema_dir=SCHEMAS_DIR,
+        )
+        cfg = replace(
+            base_cfg,
+            search=replace(base_cfg.search, max_iterations=1, top_k=2),
+        )
+
+        # System 1 shadow probabilities intentionally diverge from L2 candidate/heuristic probs.
+        fake_sys1 = FakeFastEvaluator(model=cfg.system1.model_id)
+        fake_sys1.queue_choice({"a": 0.1, "b": 0.9})
+
+        class _FixedPolicy:
+            def generate_candidates(
+                self, state: StateSnapshot, *, temperature: float = 0.2
+            ) -> Sequence[Candidate]:
+                del state, temperature
+                return (
+                    Candidate(action_id="a", description="first option", probability=0.8),
+                    Candidate(
+                        action_id="b",
+                        description="second option [goal_reached]",
+                        probability=0.2,
+                    ),
+                )
+
+        class _FixedExecutor:
+            def execute(
+                self,
+                golden_trajectory: Sequence[str],
+                final_state: StateSnapshot,
+                *,
+                temperature: float = 0.0,
+            ) -> str:
+                del golden_trajectory, final_state, temperature
+                return "done"
+
+        engine = DecisionEngine(
+            cfg,
+            _FixedPolicy(),
+            _FixedExecutor(),
+            system1_client=fake_sys1,
+            env={cfg.rollback.env_var: "1"},
+            schema_dir=SCHEMAS_DIR,
+        )
+        result = engine.run("solve task", tree_id="tree-adv")
+
+        # Confirm L2 search tree actually holds ~0.75 / ~0.25 candidate probabilities (opposite of System 1).
+        assert result.search_tree_snapshot is not None
+        nodes_by_id = {
+            node["node_id"]: node for node in result.search_tree_snapshot["nodes"]
+        }
+        l2_root_probs = {
+            cand["action_id"]: cand["probability"]
+            for cand in nodes_by_id["root"]["candidate_actions"]
+        }
+        self.assertAlmostEqual(l2_root_probs["a"], 0.75, places=6)
+        self.assertAlmostEqual(l2_root_probs["b"], 0.25, places=6)
+
+        extracted = shadow_store.extract_shadow_observations(
+            engine.shadow_observations,
+            tree_id="tree-adv",
+            effective_mode=result.effective_mode,
+            stop_reason=result.stop_reason,
+            viable=result.viable,
+        )
+        outcome = shadow_store.persist_shadow_observations(
+            repo_root,
+            extracted,
+            output_rel_path="shadow/adv-tree.jsonl",
+            env={},
+        )
+        self.assertEqual(outcome.attempted, 2)
+        self.assertEqual(outcome.persisted, 2)
+        self.assertEqual(outcome.shadow_obs_persistence_rate, 1.0)
+        self.assertTrue(outcome.output_path.is_file())
+        self.assertIn(private_dir.resolve(), outcome.output_path.resolve().parents)
+
+        rows = calibration.load_observations_file(outcome.output_path)
+        self.assertEqual(len(rows), 2)
+        by_sid = {row["sample_id"]: row for row in rows}
+        self.assertEqual(
+            sorted(by_sid.keys()),
+            ["tree-adv:root:a", "tree-adv:root:b"],
+        )
+        self.assertEqual(
+            by_sid["tree-adv:root:a"]["predicted_probability"], Decimal("0.1")
+        )
+        self.assertEqual(
+            by_sid["tree-adv:root:b"]["predicted_probability"], Decimal("0.9")
+        )
+        self.assertNotAlmostEqual(
+            float(by_sid["tree-adv:root:a"]["predicted_probability"]), 0.75, places=3
+        )
+        self.assertNotAlmostEqual(
+            float(by_sid["tree-adv:root:b"]["predicted_probability"]), 0.25, places=3
+        )
+        for row in rows:
+            self.assertIs(row["shadow_only"], True)
+            self.assertEqual(row["safety_flags"], dict(FIXED_SHADOW_FLAGS))
+
 
 class ShadowObservationCliTests(unittest.TestCase):
     """End-to-end CLI tests via mcts_engine.__main__.main."""
@@ -450,8 +673,8 @@ class ShadowObservationCliTests(unittest.TestCase):
         self.assertEqual(rc, 0, f"stderr={err_buf.getvalue()!r}")
         payload = json.loads(out_buf.getvalue())
         summary = payload["shadow_observations"]
-        self.assertGreaterEqual(summary["attempted"], 1)
-        self.assertEqual(summary["attempted"], summary["persisted"])
+        self.assertEqual(summary["attempted"], 2)
+        self.assertEqual(summary["persisted"], 2)
         self.assertEqual(summary["shadow_obs_persistence_rate"], 1.0)
         self.assertIs(summary["shadow_only"], True)
 
@@ -461,15 +684,242 @@ class ShadowObservationCliTests(unittest.TestCase):
         self.assertEqual(list(private_dir.rglob("*.tmp")), [])
 
         rows = calibration.load_observations_file(obs_path)
-        self.assertEqual(len(rows), summary["persisted"])
+        self.assertEqual(len(rows), 2)
+        by_sid = {row["sample_id"]: row for row in rows}
+        self.assertEqual(
+            sorted(by_sid.keys()),
+            ["tree-cli-save:root:act_alt", "tree-cli-save:root:act_goal"],
+        )
+        self.assertAlmostEqual(
+            float(by_sid["tree-cli-save:root:act_goal"]["predicted_probability"]),
+            0.666667,
+            places=6,
+        )
+        self.assertAlmostEqual(
+            float(by_sid["tree-cli-save:root:act_alt"]["predicted_probability"]),
+            0.333333,
+            places=6,
+        )
         for row in rows:
             self.assertIs(row["shadow_only"], True)
             self.assertEqual(row["safety_flags"], dict(FIXED_SHADOW_FLAGS))
 
         labels = {row["sample_id"]: 1 for row in rows}
         report = calibration.evaluate_calibration(obs_path, labels=labels)
-        self.assertEqual(report.sample_count, len(rows))
+        self.assertEqual(report.sample_count, 2)
         self.assertIs(report.safety_flags["shadow_only"], True)
+
+    def test_cli_source_separation_adversarial_http_system1(self) -> None:
+        """CLI --save-shadow-observations persists HTTP System 1 probs (0.1/0.9), not L2 (0.75/0.25)."""
+        scratch = helpers.make_scratch_dir(prefix="m11_test_")
+        self.addCleanup(helpers.cleanup_scratch_dir, scratch)
+        repo_root = scratch / "repo"
+        repo_root.mkdir(parents=True)
+        private_dir = repo_root / ".private"
+        private_dir.mkdir(parents=True)
+
+        cfg_path = FIXTURES_DIR / "engine-config" / "valid-shadow.json"
+        cfg = load_config(cfg_path, schema_dir=SCHEMAS_DIR)
+
+        chat_server = LocalChatServer()
+        chat_server.start()
+        self.addCleanup(chat_server.stop)
+        chat_server.queue_candidates(
+            [
+                {
+                    "action_id": "a",
+                    "description": "alpha path",
+                    "probability": 0.8,
+                },
+                {
+                    "action_id": "b",
+                    "description": "beta path [goal_reached]",
+                    "probability": 0.2,
+                },
+            ]
+        )
+        chat_server.queue_chat_content("CLI adversarial complete")
+
+        fake_eval = FakeFastEvaluator(model=cfg.system1.model_id)
+        fake_eval.queue_choice({"a": 0.1, "b": 0.9})
+        sys1_server = LocalSystemOneServer(evaluator=fake_eval)
+        sys1_server.start()
+        self.addCleanup(sys1_server.stop)
+
+        out_buf = io.StringIO()
+        err_buf = io.StringIO()
+        rc = cli_main.main(
+            [
+                "run",
+                "--goal",
+                "solve task",
+                "--config",
+                str(cfg_path),
+                "--system1",
+                "http",
+                "--system1-url",
+                sys1_server.base_url,
+                "--system2-url",
+                chat_server.base_url,
+                "--tree-id",
+                "tree-cli-adv",
+                "--repo-root",
+                str(repo_root),
+                "--no-save-trajectory",
+                "--save-search-tree",
+                "--save-shadow-observations",
+            ],
+            stdout=out_buf,
+            stderr=err_buf,
+            env=self._base_env(),
+        )
+        self.assertEqual(rc, 0, f"stderr={err_buf.getvalue()!r}")
+        payload = json.loads(out_buf.getvalue())
+        summary = payload["shadow_observations"]
+        self.assertEqual(summary["attempted"], 2)
+        self.assertEqual(summary["persisted"], 2)
+        self.assertEqual(summary["shadow_obs_persistence_rate"], 1.0)
+        self.assertIs(summary["shadow_only"], True)
+
+        tree_data = json.loads(
+            Path(payload["search_tree_path"]).read_text(encoding="utf-8")
+        )
+        nodes_by_id = {node["node_id"]: node for node in tree_data["nodes"]}
+        l2_root_probs = {
+            cand["action_id"]: cand["probability"]
+            for cand in nodes_by_id["root"]["candidate_actions"]
+        }
+        self.assertAlmostEqual(l2_root_probs["a"], 0.75, places=6)
+        self.assertAlmostEqual(l2_root_probs["b"], 0.25, places=6)
+
+        obs_path = Path(summary["output_path"])
+        rows = calibration.load_observations_file(obs_path)
+        self.assertEqual(len(rows), 2)
+        by_sid = {row["sample_id"]: row for row in rows}
+        self.assertEqual(
+            sorted(by_sid.keys()),
+            ["tree-cli-adv:root:a", "tree-cli-adv:root:b"],
+        )
+        self.assertEqual(float(by_sid["tree-cli-adv:root:a"]["predicted_probability"]), 0.1)
+        self.assertEqual(float(by_sid["tree-cli-adv:root:b"]["predicted_probability"]), 0.9)
+        self.assertNotAlmostEqual(
+            float(by_sid["tree-cli-adv:root:a"]["predicted_probability"]), 0.75, places=3
+        )
+        self.assertNotAlmostEqual(
+            float(by_sid["tree-cli-adv:root:b"]["predicted_probability"]), 0.25, places=3
+        )
+        for row in rows:
+            self.assertIs(row["shadow_only"], True)
+            self.assertEqual(row["safety_flags"], dict(FIXED_SHADOW_FLAGS))
+
+    def test_cli_save_shadow_observations_fails_closed_when_zero_shadow_observations(
+        self,
+    ) -> None:
+        scratch = helpers.make_scratch_dir(prefix="m11_test_")
+        self.addCleanup(helpers.cleanup_scratch_dir, scratch)
+        repo_root = scratch / "repo"
+        repo_root.mkdir(parents=True)
+        private_dir = repo_root / ".private"
+        private_dir.mkdir(parents=True)
+
+        # Case 1: Rollback active -> 0 System 1 shadow observations -> fail-closed exit 1, 0 writes.
+        server1 = self._start_server()
+        out_buf = io.StringIO()
+        err_buf = io.StringIO()
+        rc_rb = cli_main.main(
+            [
+                "run",
+                "--goal",
+                "Finish task",
+                "--system1",
+                "fake",
+                "--system2-url",
+                server1.base_url,
+                "--tree-id",
+                "tree-cli-rollback",
+                "--repo-root",
+                str(repo_root),
+                "--no-save-trajectory",
+                "--save-shadow-observations",
+            ],
+            stdout=out_buf,
+            stderr=err_buf,
+            env=self._base_env({ROLLBACK_ENV_VAR: "0"}),
+        )
+        self.assertEqual(rc_rb, 1)
+        self.assertIn("ContractViolation", err_buf.getvalue())
+        self.assertEqual(list(private_dir.iterdir()), [])
+
+        # Case 2: Non-shadow config (l2_only) -> fail-closed exit 1, 0 writes.
+        l2_cfg_path = FIXTURES_DIR / "engine-config" / "valid-l2-only.json"
+        out_buf2 = io.StringIO()
+        err_buf2 = io.StringIO()
+        rc_l2 = cli_main.main(
+            [
+                "run",
+                "--goal",
+                "Finish task",
+                "--config",
+                str(l2_cfg_path),
+                "--system1",
+                "fake",
+                "--system2-url",
+                server1.base_url,
+                "--tree-id",
+                "tree-cli-l2only",
+                "--repo-root",
+                str(repo_root),
+                "--no-save-trajectory",
+                "--save-shadow-observations",
+            ],
+            stdout=out_buf2,
+            stderr=err_buf2,
+            env=self._base_env(),
+        )
+        self.assertEqual(rc_l2, 1)
+        self.assertIn("ContractViolation", err_buf2.getvalue())
+        self.assertEqual(list(private_dir.iterdir()), [])
+
+        # Case 3: System 1 Choice fails with HTTP 500 -> only L2 fallback ran -> fail-closed exit 1, 0 writes.
+        shadow_cfg_path = FIXTURES_DIR / "engine-config" / "valid-shadow.json"
+        shadow_cfg = load_config(shadow_cfg_path, schema_dir=SCHEMAS_DIR)
+        sys1_err_server = LocalSystemOneServer(
+            evaluator=FakeFastEvaluator(model=shadow_cfg.system1.model_id)
+        )
+        sys1_err_server.start()
+        self.addCleanup(sys1_err_server.stop)
+        sys1_err_server.queue_http_error(500)
+
+        chat_server3 = self._start_server()
+        out_buf3 = io.StringIO()
+        err_buf3 = io.StringIO()
+        rc_s1_err = cli_main.main(
+            [
+                "run",
+                "--goal",
+                "Finish task",
+                "--config",
+                str(shadow_cfg_path),
+                "--system1",
+                "http",
+                "--system1-url",
+                sys1_err_server.base_url,
+                "--system2-url",
+                chat_server3.base_url,
+                "--tree-id",
+                "tree-cli-s1err",
+                "--repo-root",
+                str(repo_root),
+                "--no-save-trajectory",
+                "--save-shadow-observations",
+            ],
+            stdout=out_buf3,
+            stderr=err_buf3,
+            env=self._base_env(),
+        )
+        self.assertEqual(rc_s1_err, 1)
+        self.assertIn("ContractViolation", err_buf3.getvalue())
+        self.assertEqual(list(private_dir.iterdir()), [])
 
     def test_cli_save_shadow_observations_fails_closed_without_private_dir(self) -> None:
         scratch = helpers.make_scratch_dir(prefix="m11_test_")

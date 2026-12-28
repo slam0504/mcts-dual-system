@@ -629,6 +629,10 @@ def _handle_run(
                 repo_root_path, private_root, search_tree_rel
             )
         if save_shadow_observations:
+            if cfg.shadow_mode.mode != "shadow":
+                raise ContractViolation(
+                    "saving shadow observations requires shadow_mode.mode == 'shadow'"
+                )
             shadow_obs_rel = shadow_store.validate_shadow_obs_rel_path(
                 f"shadow/shadow-observations-{safe_tree_id}.jsonl"
                 if args.shadow_observations_rel_path is None
@@ -737,9 +741,12 @@ def _handle_run(
     shadow_outcome: Optional[shadow_store.ShadowObservationPersistenceOutcome] = None
     if save_shadow_observations:
         assert private_root is not None and shadow_obs_rel is not None
-        shadow_observations = shadow_store.extract_shadow_observations_from_result(
-            result,
+        shadow_observations = shadow_store.extract_shadow_observations(
+            engine.shadow_observations,
             tree_id=args.tree_id,
+            effective_mode=result.effective_mode,
+            stop_reason=result.stop_reason,
+            viable=result.viable,
         )
         shadow_outcome = shadow_store.persist_shadow_observations(
             repo_root_path,
