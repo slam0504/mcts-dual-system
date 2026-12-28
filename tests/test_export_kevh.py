@@ -616,7 +616,7 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
         real_kevh = _discover_real_kev_harness()
         if real_kevh is None:
             # Isolated sandbox without sibling repo: verify identical guard path with local stub.
-            site_dir, fake_kevh = _create_fake_kevh_repo(scratch)
+            site_dir, fake_kevh = _create_fake_kevh_in_scratch(scratch)
             with _KevhSysScope(prepend_path=site_dir):
                 guard = KevhRedlineGuard(repo_root=fake_kevh, allow_unavailable=False)
                 ok_res = guard.check_node("WF-01")
