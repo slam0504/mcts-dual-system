@@ -1,16 +1,15 @@
-"""Private .private/ persistence for genuine System 1 ShadowObservation records.
-
-This module extracts calibration-compatible observations exclusively from real
-System 1 side-channel evaluations (``DecisionEngine.shadow_observations``),
-never from L2 search-tree values and never by synthesizing placeholder samples.
-
-Single-writer contract: ``persist_shadow_observations(..., append=True)`` uses
-non-symlink read-modify-atomic-replace with inode verification and no
-cross-process file lock. Callers enabling ``append=True`` must enforce a single
-writer per target file.
-"""
-
 from __future__ import annotations
+
+# Private .private/ persistence for genuine System 1 ShadowObservation records.
+#
+# This module extracts calibration-compatible observations exclusively from real
+# System 1 side-channel evaluations (DecisionEngine.shadow_observations),
+# never from L2 search-tree values and never by synthesizing placeholder samples.
+#
+# Single-writer contract: persist_shadow_observations(..., append=True) uses
+# non-symlink read-modify-atomic-replace with inode verification and no
+# cross-process file lock. Callers enabling append=True must enforce a single
+# writer per target file.
 
 import json
 import math
