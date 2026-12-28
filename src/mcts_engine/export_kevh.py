@@ -31,8 +31,8 @@ from typing import (
     Union,
 )
 
-from mcts_engine import schema_check
-from mcts_engine.errors import ContractViolation, EngineError
+from mcts_engine import overlay, schema_check
+from mcts_engine.errors import ContractViolation, EngineError, UnsafePrivatePath
 from mcts_engine.kevh_bridge import KevhRedlineGuard
 
 BRIDGE_SCHEMA_VERSION = "distill-bridge/1"
@@ -645,11 +645,6 @@ def validate_bridge_payload(
 # ---------------------------------------------------------------------------
 
 
-def default_bridge_schema_path() -> Path:
-    """Return the default repository path to schemas/distill_bridge.schema.json."""
-    return Path(__file__).resolve().parent.parent.parent / "schemas" / "distill_bridge.schema.json"
-
-
 def _reject_nonfinite(literal: str) -> Any:
     raise ValueError(f"non-finite JSON constant is not allowed: {literal}")
 
@@ -731,9 +726,10 @@ def _read_regular_non_symlink_text(path: Union[str, Path], *, label: str) -> Tup
 def load_distill_bridge_schema(
     schema_path: Optional[Union[str, Path]] = None,
 ) -> Dict[str, Any]:
-    """Load and validate schemas/distill_bridge.schema.json from disk."""
-    target = default_bridge_schema_path() if schema_path is None else Path(schema_path)
-    _, raw_text = _read_regular_non_symlink_text(target, label="bridge_schema")
+    """Load and validate distill_bridge.schema.json from packaged resources or an explicit path."""
+    if schema_path is None:
+        return schema_check.load_schema("distill_bridge", schema_dir=None)
+    _, raw_text = _read_regular_non_symlink_text(Path(schema_path), label="bridge_schema")
     parsed = _parse_strict_json(raw_text, source_label="bridge_schema")
     if not isinstance(parsed, dict):
         raise ContractViolation("bridge_schema root must be a JSON object")
@@ -814,6 +810,22 @@ def load_bridge_records(input_path: Union[str, Path]) -> List[Dict[str, Any]]:
     raise ContractViolation("input_path JSON root must be an array or bundle object")
 
 
+_FORBIDDEN_PUBLIC_TOP_LEVEL_DIRS: FrozenSet[str] = frozenset(
+    {
+        "public",
+        "public_sample",
+        "src",
+        "docs",
+        "tests",
+        "schemas",
+        "scripts",
+        "features",
+        "config",
+        "fixtures",
+    }
+)
+
+
 def _is_forbidden_tmp_posix(posix_path: str) -> bool:
     lowered = posix_path.rstrip("/") or "/"
     tmp_root = "/" + "tmp"
@@ -826,8 +838,14 @@ def _is_forbidden_tmp_posix(posix_path: str) -> bool:
     )
 
 
-def validate_bridge_output_path(output_path: Union[str, Path]) -> Path:
-    """Validate output_path, rejecting /tmp, /private/tmp, .tmp targets, and symlinks."""
+def _resolve_private_bridge_target(
+    output_path: Union[str, Path],
+    *,
+    repo_root: Optional[Union[str, Path]] = None,
+    env: Optional[Mapping[str, str]] = None,
+    private_dir_env: str = overlay.PRIVATE_DIR_ENV,
+) -> Tuple[Path, Path, Path]:
+    """Resolve and verify output_path strictly inside the active Local Overlay private directory."""
     if not isinstance(output_path, (str, Path)):
         raise ContractViolation("output_path must be a str or Path")
     raw_str = output_path.as_posix() if isinstance(output_path, Path) else output_path
@@ -835,6 +853,10 @@ def validate_bridge_output_path(output_path: Union[str, Path]) -> Path:
         raise ContractViolation("output_path must not be empty or whitespace-padded")
     if "\x00" in raw_str or "\n" in raw_str or "\r" in raw_str:
         raise ContractViolation("control characters are forbidden in output_path")
+    if raw_str.startswith("~"):
+        raise UnsafePrivatePath(
+            f"home-relative output_path is forbidden: {output_path!r}"
+        )
 
     candidate = Path(output_path)
     if candidate.name in ("", ".", ".."):
@@ -851,30 +873,106 @@ def validate_bridge_output_path(output_path: Union[str, Path]) -> Path:
                 f"writing DistillBridge output inside temporary root is forbidden: {output_path!r}"
             )
 
-    probe_chain = [candidate, *candidate.parents]
-    for node in probe_chain:
-        if str(node) in ("", ".", "/"):
-            continue
-        if os.path.lexists(str(node)):
-            st = os.lstat(str(node))
+    effective_repo_root = Path.cwd() if repo_root is None else Path(repo_root)
+    private_root = overlay.require_private_dir(
+        effective_repo_root,
+        env=env,
+        env_var=private_dir_env,
+    )
+    if _is_forbidden_tmp_posix(private_root.as_posix()):
+        raise UnsafePrivatePath(
+            f"private directory inside temporary root is forbidden: {private_root}"
+        )
+    repo_resolved = effective_repo_root.expanduser().resolve(strict=True)
+    canonical_in_repo = repo_resolved / overlay.DEFAULT_PRIVATE_DIR_NAME
+
+    if candidate.is_absolute():
+        probe_chain = [candidate, *candidate.parents]
+        for node in probe_chain:
+            if str(node) in ("", ".", "/"):
+                continue
+            if os.path.lexists(str(node)):
+                st = os.lstat(str(node))
+                if stat.S_ISLNK(st.st_mode):
+                    raise UnsafePrivatePath(
+                        f"symlink is forbidden in output_path: {node}"
+                    )
+        if os.path.lexists(str(candidate)):
+            st = os.lstat(str(candidate))
             if stat.S_ISLNK(st.st_mode):
-                raise ContractViolation(
-                    f"symlink is forbidden in output_path: {node}"
+                raise UnsafePrivatePath(
+                    f"output_path target must not be a symlink: {candidate}"
                 )
+            if not stat.S_ISREG(st.st_mode):
+                raise UnsafePrivatePath(
+                    f"output_path target is not a regular file: {candidate}"
+                )
+        resolved_parent = candidate.parent.resolve(strict=False)
+        resolved_candidate = resolved_parent / candidate.name
+        if _is_forbidden_tmp_posix(resolved_candidate.as_posix()):
+            raise ContractViolation(
+                f"resolved output_path escapes into temporary root: {resolved_candidate}"
+            )
+        if (
+            resolved_candidate == private_root
+            or private_root not in resolved_candidate.parents
+        ):
+            raise UnsafePrivatePath(
+                f"output_path must reside strictly inside private directory: {output_path!r}"
+            )
+        rel_candidate = resolved_candidate.relative_to(private_root)
+        clean_rel = overlay.validate_relative_private_path(rel_candidate)
+    else:
+        clean_rel = overlay.validate_relative_private_path(candidate)
+        top_segment = clean_rel.parts[0]
+        if (
+            top_segment in _FORBIDDEN_PUBLIC_TOP_LEVEL_DIRS
+            or os.path.lexists(str(repo_resolved / top_segment))
+            or os.path.lexists(str(repo_resolved / clean_rel))
+        ):
+            raise UnsafePrivatePath(
+                f"relative output_path targets public repository path: {output_path!r}"
+            )
 
-    if os.path.lexists(str(candidate)):
-        st = os.lstat(str(candidate))
-        if stat.S_ISLNK(st.st_mode):
-            raise ContractViolation(f"output_path target must not be a symlink: {candidate}")
-        if not stat.S_ISREG(st.st_mode):
-            raise ContractViolation(f"output_path target is not a regular file: {candidate}")
-
-    resolved_parent = candidate.parent.resolve(strict=False)
-    resolved_target = resolved_parent / candidate.name
+    resolved_target = overlay.resolve_private_file_path(private_root, clean_rel)
     if _is_forbidden_tmp_posix(resolved_target.as_posix()):
         raise ContractViolation(
             f"resolved output_path escapes into temporary root: {resolved_target}"
         )
+    private_real = Path(os.path.realpath(str(private_root)))
+    target_real = Path(os.path.realpath(str(resolved_target)))
+    if target_real == private_real or private_real not in target_real.parents:
+        raise UnsafePrivatePath(
+            "resolved output_path realpath escapes private directory root"
+        )
+    if resolved_target == repo_resolved or (
+        repo_resolved in resolved_target.parents
+        and canonical_in_repo not in resolved_target.parents
+    ):
+        raise UnsafePrivatePath(
+            "target DistillBridge file resolves inside public repository tree"
+        )
+    if os.path.lexists(str(resolved_target)):
+        raise UnsafePrivatePath(
+            f"target DistillBridge file already exists: {clean_rel.as_posix()!r}"
+        )
+    return private_root, clean_rel, resolved_target
+
+
+def validate_bridge_output_path(
+    output_path: Union[str, Path],
+    *,
+    repo_root: Optional[Union[str, Path]] = None,
+    env: Optional[Mapping[str, str]] = None,
+    private_dir_env: str = overlay.PRIVATE_DIR_ENV,
+) -> Path:
+    """Validate output_path strictly inside the Local Overlay private directory."""
+    _, _, resolved_target = _resolve_private_bridge_target(
+        output_path,
+        repo_root=repo_root,
+        env=env,
+        private_dir_env=private_dir_env,
+    )
     return resolved_target
 
 
@@ -946,11 +1044,21 @@ def atomic_write_bridge_json(
     output_path: Union[str, Path],
     payload: Mapping[str, Any],
     *,
+    repo_root: Optional[Union[str, Path]] = None,
+    env: Optional[Mapping[str, str]] = None,
+    private_dir_env: str = overlay.PRIVATE_DIR_ENV,
+    before_open_hook: Optional[Callable[[Path], None]] = None,
     before_write_hook: Optional[Callable[[Path], None]] = None,
     before_replace_hook: Optional[Callable[[Path], None]] = None,
+    before_commit_hook: Optional[Callable[[Path], None]] = None,
 ) -> Path:
-    """Atomically write validated DistillBridge JSON without leaving .tmp remnants on failure."""
-    target = validate_bridge_output_path(output_path)
+    """Atomically write validated DistillBridge JSON inside the Local Overlay private directory."""
+    private_root, clean_rel, _ = _resolve_private_bridge_target(
+        output_path,
+        repo_root=repo_root,
+        env=env,
+        private_dir_env=private_dir_env,
+    )
     serialized = (
         json.dumps(
             _to_plain_json_dict(payload),
@@ -961,84 +1069,42 @@ def atomic_write_bridge_json(
         )
         + "\n"
     ).encode("utf-8")
-
-    parent_dir = target.parent
-    parent_dir.mkdir(parents=True, exist_ok=True)
-    # Re-verify parent after mkdir in case of race/symlink.
-    if parent_dir.is_symlink() or _is_forbidden_tmp_posix(parent_dir.resolve().as_posix()):
-        raise ContractViolation(f"unsafe output parent directory: {parent_dir}")
-
-    tmp_name = f".{target.name}.{os.getpid()}.{os.urandom(6).hex()}.tmp"
-    tmp_path = parent_dir / tmp_name
-    open_flags = (
-        os.O_WRONLY
-        | os.O_CREAT
-        | os.O_EXCL
-        | getattr(os, "O_NOFOLLOW", 0)
+    return overlay.atomic_write_private_bytes(
+        private_root,
+        clean_rel,
+        serialized,
+        before_open_hook=before_open_hook,
+        before_write_hook=before_write_hook,
+        before_replace_hook=before_replace_hook,
+        before_commit_hook=before_commit_hook,
     )
-    fd = os.open(str(tmp_path), open_flags, 0o600)
-    fd_owned = True
-    try:
-        if before_write_hook is not None:
-            before_write_hook(tmp_path)
-        view = memoryview(serialized)
-        written = 0
-        while written < len(view):
-            n = os.write(fd, view[written:])
-            if n <= 0:
-                raise OSError("short write while writing DistillBridge output")
-            written += n
-        os.fsync(fd)
-        os.close(fd)
-        fd_owned = False
-
-        if os.path.lexists(str(target)):
-            target_st = os.lstat(str(target))
-            if stat.S_ISLNK(target_st.st_mode) or not stat.S_ISREG(target_st.st_mode):
-                raise ContractViolation(
-                    f"output_path target became non-regular/symlink before replace: {target}"
-                )
-        if before_replace_hook is not None:
-            before_replace_hook(tmp_path)
-        os.replace(str(tmp_path), str(target))
-        try:
-            dir_fd = os.open(str(parent_dir), os.O_RDONLY)
-            try:
-                os.fsync(dir_fd)
-            finally:
-                os.close(dir_fd)
-        except OSError:
-            pass
-    except BaseException:
-        if fd_owned:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        try:
-            if os.path.lexists(str(tmp_path)):
-                os.unlink(str(tmp_path))
-        except OSError:
-            pass
-        raise
-    return target
 
 
 def export_kevh_bridge(
     input_path: Union[str, Path],
     output_path: Union[str, Path],
     *,
+    repo_root: Optional[Union[str, Path]] = None,
+    env: Optional[Mapping[str, str]] = None,
+    private_dir_env: str = overlay.PRIVATE_DIR_ENV,
     schema_path: Optional[Union[str, Path]] = None,
     exported_at: Optional[str] = None,
     source_repo: str = DEFAULT_SOURCE_REPO,
     require_kevh: bool = False,
     kevh_root: Optional[Union[str, Path]] = None,
     registry_path: Optional[Union[str, Path]] = None,
+    before_open_hook: Optional[Callable[[Path], None]] = None,
     before_write_hook: Optional[Callable[[Path], None]] = None,
     before_replace_hook: Optional[Callable[[Path], None]] = None,
+    before_commit_hook: Optional[Callable[[Path], None]] = None,
 ) -> BridgeExportOutcome:
-    """End-to-end Use Case: load records, enforce redline & schema, and write output atomically."""
-    validated_out = validate_bridge_output_path(output_path)
+    """End-to-end Use Case: enforce private overlay, redline & schema, and write output atomically."""
+    _resolve_private_bridge_target(
+        output_path,
+        repo_root=repo_root,
+        env=env,
+        private_dir_env=private_dir_env,
+    )
     schema = load_distill_bridge_schema(schema_path)
     raw_records = load_bridge_records(input_path)
 
@@ -1071,10 +1137,15 @@ def export_kevh_bridge(
         )
 
     written_path = atomic_write_bridge_json(
-        validated_out,
+        output_path,
         payload,
+        repo_root=repo_root,
+        env=env,
+        private_dir_env=private_dir_env,
+        before_open_hook=before_open_hook,
         before_write_hook=before_write_hook,
         before_replace_hook=before_replace_hook,
+        before_commit_hook=before_commit_hook,
     )
     return BridgeExportOutcome(
         ok=True,
@@ -1104,7 +1175,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         required=True,
-        help="Destination JSON file path (must not reside in temporary dirs or symlinks).",
+        help="Destination JSON path inside the Local Overlay private directory (relative to .private/ or absolute inside it).",
+    )
+    parser.add_argument(
+        "--repo-root",
+        default=".",
+        help="Repository root used to resolve the Local Overlay private directory.",
     )
     parser.add_argument(
         "--schema",
@@ -1139,6 +1215,7 @@ def main(
     *,
     stdout: Optional[TextIO] = None,
     stderr: Optional[TextIO] = None,
+    env: Optional[Mapping[str, str]] = None,
 ) -> int:
     """CLI entrypoint returning 0 on success, 1 on fail-closed contract/runtime error, 2 on usage error."""
     out_stream = sys.stdout if stdout is None else stdout
@@ -1156,6 +1233,8 @@ def main(
         outcome = export_kevh_bridge(
             args.input,
             args.output,
+            repo_root=args.repo_root,
+            env=env,
             schema_path=args.schema,
             exported_at=args.exported_at,
             source_repo=args.source_repo,

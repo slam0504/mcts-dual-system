@@ -23,16 +23,52 @@ if str(TESTS_DIR) not in sys.path:
 
 import helpers
 from mcts_engine import export_kevh, schema_check
-from mcts_engine.errors import ContractViolation
+from mcts_engine.errors import (
+    ContractViolation,
+    ForcedPublicMode,
+    PrivateDirUnavailable,
+    UnsafePrivatePath,
+)
 from mcts_engine.kevh_bridge import KevhRedlineGuard
+from mcts_engine.overlay import PRIVATE_DIR_ENV
+
+
+def _is_valid_kev_harness_root(candidate: Path) -> bool:
+    return (candidate / "src" / "kevh" / "redline.py").is_file() and (
+        candidate / "config" / "nodes.json"
+    ).is_file()
 
 
 def _discover_real_kev_harness() -> Optional[Path]:
+    raw_env = os.environ.get("KEV_HARNESS_ROOT")
+    if raw_env is not None and raw_env.strip():
+        env_candidate = Path(raw_env.strip()).expanduser().resolve()
+        if _is_valid_kev_harness_root(env_candidate):
+            return env_candidate
+
+    proc = subprocess.run(
+        ["git", "rev-parse", "--git-common-dir"],
+        cwd=str(REPO_ROOT),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if proc.returncode == 0:
+        common_raw = proc.stdout.strip()
+        if common_raw:
+            common_path = Path(common_raw)
+            if not common_path.is_absolute():
+                common_path = REPO_ROOT / common_path
+            common_repo_root = common_path.resolve().parent
+            for parent in common_repo_root.parents:
+                candidate = parent / "kev-harness"
+                if _is_valid_kev_harness_root(candidate):
+                    return candidate
+
     for parent in REPO_ROOT.parents:
         candidate = parent / "kev-harness"
-        if (candidate / "src" / "kevh" / "redline.py").is_file() and (
-            candidate / "config" / "nodes.json"
-        ).is_file():
+        if _is_valid_kev_harness_root(candidate):
             return candidate
     return None
 
@@ -160,10 +196,12 @@ class DistillBridgeDomainTests(unittest.TestCase):
     """Domain-layer unit tests for DistillBridge contracts and pure validation."""
 
     def test_schema_file_loads_and_passes_definition_check(self) -> None:
-        schema = export_kevh.load_distill_bridge_schema(BRIDGE_SCHEMA_PATH)
-        self.assertEqual(schema_check.check_schema_definition(schema), [])
+        packaged_schema = export_kevh.load_distill_bridge_schema()
+        explicit_schema = export_kevh.load_distill_bridge_schema(BRIDGE_SCHEMA_PATH)
+        self.assertEqual(packaged_schema, explicit_schema)
+        self.assertEqual(schema_check.check_schema_definition(packaged_schema), [])
         self.assertEqual(
-            schema["properties"]["schema_version"]["const"],
+            packaged_schema["properties"]["schema_version"]["const"],
             "distill-bridge/1",
         )
 
@@ -345,9 +383,39 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
         self.scratch_dirs.append(path)
         return path
 
-    def _run_cli(self, args: Sequence[str], *, extra_pythonpath: Optional[Path] = None) -> subprocess.CompletedProcess:
+    def _make_isolated_env(
+        self,
+        *,
+        create_private: bool = True,
+        create_public_sample: bool = False,
+    ) -> Tuple[Path, Path, Path]:
+        scratch = self._new_scratch()
+        repo_root = scratch / "repo"
+        repo_root.mkdir(parents=True, exist_ok=True)
+        if create_public_sample:
+            (repo_root / "public_sample").mkdir(parents=True, exist_ok=True)
+        private_dir = scratch / ".private"
+        if create_private:
+            private_dir.mkdir(parents=True, exist_ok=True)
+        return scratch, repo_root, private_dir
+
+    def _run_cli(
+        self,
+        args: Sequence[str],
+        *,
+        extra_pythonpath: Optional[Path] = None,
+        env_overrides: Optional[Dict[str, Optional[str]]] = None,
+        cwd: Optional[Path] = None,
+    ) -> subprocess.CompletedProcess:
         env = dict(os.environ)
+        env.pop(PRIVATE_DIR_ENV, None)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
+        if env_overrides is not None:
+            for key, val in env_overrides.items():
+                if val is None:
+                    env.pop(key, None)
+                else:
+                    env[key] = val
         py_entries = [str(SRC_DIR)]
         if extra_pythonpath is not None:
             py_entries.insert(0, str(extra_pythonpath))
@@ -357,7 +425,7 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
         env["PYTHONPATH"] = os.pathsep.join(py_entries)
         return subprocess.run(
             [sys.executable, "-m", "mcts_engine.export_kevh", *args],
-            cwd=str(REPO_ROOT),
+            cwd=str(cwd or REPO_ROOT),
             env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -365,7 +433,7 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
         )
 
     def test_normal_export_json_and_jsonl_cli_zero_tmp_remnants(self) -> None:
-        scratch = self._new_scratch()
+        scratch, repo_root, private_dir = self._make_isolated_env(create_private=True)
         records = [
             _make_record("s-1", group_id="grp-a", node_id="WF-01", target_probability=0.91),
             _make_record("s-2", group_id="grp-a", node_id="WF-03", target_probability=0.84),
@@ -374,19 +442,24 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
             _make_record("s-5", group_id="grp-c", node_id="WF-15", target_probability=0.95),
         ]
 
+        # Relative --output inside private_dir via KEV_HARNESS_PRIVATE_DIR
         json_input = scratch / "distill_input.json"
         json_input.write_text(json.dumps(records, indent=2), encoding="utf-8")
-        json_output = scratch / "out" / "bridge_from_json.json"
+        json_rel_output = "bridge/bridge_from_json.json"
+        json_output = private_dir / "bridge" / "bridge_from_json.json"
 
         proc = self._run_cli(
             [
                 "--input",
                 str(json_input),
                 "--output",
-                str(json_output),
+                json_rel_output,
+                "--repo-root",
+                str(repo_root),
                 "--exported-at",
                 "2026-12-28T03:30:00Z",
-            ]
+            ],
+            env_overrides={PRIVATE_DIR_ENV: str(private_dir)},
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
         summary = json.loads(proc.stdout)
@@ -397,9 +470,10 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
         self.assertEqual(summary["schema_version"], "distill-bridge/1")
         self.assertFalse(summary["kevh_guard_enforced"])
         self.assertTrue(summary["shadow_only"])
+        self.assertIn(private_dir.resolve(), Path(summary["output_path"]).resolve().parents)
 
         exported = json.loads(json_output.read_text(encoding="utf-8"))
-        schema = export_kevh.load_distill_bridge_schema(BRIDGE_SCHEMA_PATH)
+        schema = export_kevh.load_distill_bridge_schema()
         self.assertEqual(
             schema_check.validate_against_schema(exported, schema, include_semantics=False),
             [],
@@ -410,26 +484,158 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
             [r["group_id"] for r in exported["records"]],
             ["grp-a", "grp-a", "grp-b", "grp-b", "grp-c"],
         )
-        self.assertEqual(list(json_output.parent.glob("*.tmp")), [])
+        self.assertEqual(list(private_dir.rglob("*.tmp")), [])
+        self.assertEqual(list(repo_root.rglob("*.json")), [])
 
-        # JSONL input path
+        # JSONL input path with absolute --output inside validated private_dir
         jsonl_input = scratch / "distill_input.jsonl"
         jsonl_input.write_text(
             "\n".join(json.dumps(r) for r in records) + "\n",
             encoding="utf-8",
         )
-        jsonl_output = scratch / "out" / "bridge_from_jsonl.json"
+        jsonl_output = private_dir / "out" / "bridge_from_jsonl.json"
         proc_jsonl = self._run_cli(
-            ["--input", str(jsonl_input), "--output", str(jsonl_output)]
+            [
+                "--input",
+                str(jsonl_input),
+                "--output",
+                str(jsonl_output),
+                "--repo-root",
+                str(repo_root),
+            ],
+            env_overrides={PRIVATE_DIR_ENV: str(private_dir)},
         )
         self.assertEqual(proc_jsonl.returncode, 0, msg=proc_jsonl.stderr)
         summary_jsonl = json.loads(proc_jsonl.stdout)
         self.assertEqual(summary_jsonl["distill_bridge_schema_pass_rate"], 1.0)
         self.assertEqual(summary_jsonl["record_count"], 5)
-        self.assertEqual(list(jsonl_output.parent.glob("*.tmp")), [])
+        self.assertTrue(jsonl_output.is_file())
+        self.assertEqual(list(private_dir.rglob("*.tmp")), [])
+
+    def test_private_overlay_isolation_forced_public_public_paths_and_missing_private_dir(
+        self,
+    ) -> None:
+        scratch, repo_root, private_dir = self._make_isolated_env(
+            create_private=True,
+            create_public_sample=True,
+        )
+        valid_in = scratch / "valid.json"
+        valid_in.write_text(json.dumps([_make_record()]), encoding="utf-8")
+
+        # 1. Forced public mode (KEV_HARNESS_PRIVATE_DIR="" / whitespace) -> fail-closed & zero write
+        for blank_val in ("", "   "):
+            with self.subTest(blank_val=blank_val):
+                with self.assertRaises(ForcedPublicMode):
+                    export_kevh.validate_bridge_output_path(
+                        "bridge/distill_bridge.json",
+                        repo_root=repo_root,
+                        env={PRIVATE_DIR_ENV: blank_val},
+                    )
+                with self.assertRaises(ForcedPublicMode):
+                    export_kevh.export_kevh_bridge(
+                        valid_in,
+                        "bridge/distill_bridge.json",
+                        repo_root=repo_root,
+                        env={PRIVATE_DIR_ENV: blank_val},
+                    )
+                proc_forced = self._run_cli(
+                    [
+                        "--input",
+                        str(valid_in),
+                        "--output",
+                        "bridge/distill_bridge.json",
+                        "--repo-root",
+                        str(repo_root),
+                    ],
+                    env_overrides={PRIVATE_DIR_ENV: blank_val},
+                )
+                self.assertEqual(proc_forced.returncode, 1)
+
+        # 2. Public repository paths & outside-.private paths -> fail-closed & zero write
+        forbidden_targets = (
+            "public_sample/bridge.json",
+            "src/bridge.json",
+            ".private/bridge/bridge.json",
+            "../escape.json",
+            str(repo_root / "bridge.json"),
+            str(repo_root / "public_sample" / "bridge.json"),
+            str(scratch / "outside" / "bridge.json"),
+        )
+        for bad_target in forbidden_targets:
+            with self.subTest(bad_target=bad_target):
+                with self.assertRaises(UnsafePrivatePath):
+                    export_kevh.export_kevh_bridge(
+                        valid_in,
+                        bad_target,
+                        repo_root=repo_root,
+                        env={PRIVATE_DIR_ENV: str(private_dir)},
+                    )
+                proc_pub = self._run_cli(
+                    [
+                        "--input",
+                        str(valid_in),
+                        "--output",
+                        bad_target,
+                        "--repo-root",
+                        str(repo_root),
+                    ],
+                    env_overrides={PRIVATE_DIR_ENV: str(private_dir)},
+                )
+                self.assertEqual(proc_pub.returncode, 1)
+
+        self.assertEqual(list(repo_root.rglob("*.json")), [])
+        self.assertEqual(list(private_dir.rglob("*")), [])
+        self.assertFalse((scratch / "outside").exists())
+
+        # 3. Missing .private/ directory (both unset env and missing configured dir) -> fail-closed & zero write
+        missing_repo = scratch / "repo_no_private"
+        missing_repo.mkdir()
+        with self.assertRaises(PrivateDirUnavailable):
+            export_kevh.export_kevh_bridge(
+                valid_in,
+                "bridge/distill_bridge.json",
+                repo_root=missing_repo,
+                env={},
+            )
+        proc_no_priv = self._run_cli(
+            [
+                "--input",
+                str(valid_in),
+                "--output",
+                "bridge/distill_bridge.json",
+                "--repo-root",
+                str(missing_repo),
+            ],
+            env_overrides={},
+        )
+        self.assertEqual(proc_no_priv.returncode, 1)
+        self.assertFalse((missing_repo / ".private").exists())
+
+        missing_configured = scratch / "does_not_exist_private"
+        with self.assertRaises(PrivateDirUnavailable):
+            export_kevh.export_kevh_bridge(
+                valid_in,
+                "bridge/distill_bridge.json",
+                repo_root=missing_repo,
+                env={PRIVATE_DIR_ENV: str(missing_configured)},
+            )
+        proc_missing_cfg = self._run_cli(
+            [
+                "--input",
+                str(valid_in),
+                "--output",
+                "bridge/distill_bridge.json",
+                "--repo-root",
+                str(missing_repo),
+            ],
+            env_overrides={PRIVATE_DIR_ENV: str(missing_configured)},
+        )
+        self.assertEqual(proc_missing_cfg.returncode, 1)
+        self.assertFalse(missing_configured.exists())
 
     def test_fail_closed_zero_write_on_all_invalid_inputs_and_unsafe_paths(self) -> None:
-        scratch = self._new_scratch()
+        scratch, repo_root, private_dir = self._make_isolated_env(create_private=True)
+        priv_env = {PRIVATE_DIR_ENV: str(private_dir)}
         bad_cases: List[Tuple[str, Any]] = [
             ("non_l1_wf02", [_make_record(node_id="WF-02")]),
             ("non_l1_l0_gate", [_make_record(node_id="L0-GATE")]),
@@ -457,32 +663,62 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
 
         for idx, (label, payload) in enumerate(bad_cases):
             in_path = scratch / f"bad_{idx}_{label}.json"
-            out_path = scratch / f"out_{idx}_{label}.json"
+            out_path = private_dir / f"out_{idx}_{label}.json"
             in_path.write_text(json.dumps(payload), encoding="utf-8")
-            proc = self._run_cli(["--input", str(in_path), "--output", str(out_path)])
+            proc = self._run_cli(
+                [
+                    "--input",
+                    str(in_path),
+                    "--output",
+                    str(out_path),
+                    "--repo-root",
+                    str(repo_root),
+                ],
+                env_overrides=priv_env,
+            )
             with self.subTest(case=label):
                 self.assertEqual(proc.returncode, 1, msg=f"{label}: {proc.stdout}")
                 self.assertFalse(out_path.exists())
-                self.assertEqual(list(scratch.glob("*.tmp")), [])
+                self.assertEqual(list(private_dir.rglob("*.tmp")), [])
 
         # Raw JSON with NaN literal
         nan_in = scratch / "bad_nan.json"
-        nan_out = scratch / "out_nan.json"
+        nan_out = private_dir / "out_nan.json"
         nan_in.write_text(
             '[{"sample_id":"s1","group_id":"g1","node_id":"WF-01",'
             '"task_type":"choice","input_prompt":"p","target_action":"a",'
             '"target_probability":NaN,"shadow_only":true,"source_trajectory_id":"t1"}]',
             encoding="utf-8",
         )
-        proc_nan = self._run_cli(["--input", str(nan_in), "--output", str(nan_out)])
+        proc_nan = self._run_cli(
+            [
+                "--input",
+                str(nan_in),
+                "--output",
+                str(nan_out),
+                "--repo-root",
+                str(repo_root),
+            ],
+            env_overrides=priv_env,
+        )
         self.assertEqual(proc_nan.returncode, 1)
         self.assertFalse(nan_out.exists())
 
         # Empty file
         empty_in = scratch / "empty.jsonl"
-        empty_out = scratch / "out_empty_jsonl.json"
+        empty_out = private_dir / "out_empty_jsonl.json"
         empty_in.write_text("", encoding="utf-8")
-        proc_empty = self._run_cli(["--input", str(empty_in), "--output", str(empty_out)])
+        proc_empty = self._run_cli(
+            [
+                "--input",
+                str(empty_in),
+                "--output",
+                str(empty_out),
+                "--repo-root",
+                str(repo_root),
+            ],
+            env_overrides=priv_env,
+        )
         self.assertEqual(proc_empty.returncode, 1)
         self.assertFalse(empty_out.exists())
 
@@ -492,37 +728,78 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
 
         tmp_target = "/" + "tmp" + "/m12_forbidden_bridge.json"
         priv_tmp_target = "/" + "private/" + "tmp/m12_forbidden_bridge.json"
-        dot_tmp_target = scratch / "bridge.json.tmp"
+        dot_tmp_target = private_dir / "bridge.json.tmp"
         for bad_target in (tmp_target, priv_tmp_target, str(dot_tmp_target)):
-            proc_bad_out = self._run_cli(["--input", str(valid_in), "--output", bad_target])
+            proc_bad_out = self._run_cli(
+                [
+                    "--input",
+                    str(valid_in),
+                    "--output",
+                    bad_target,
+                    "--repo-root",
+                    str(repo_root),
+                ],
+                env_overrides=priv_env,
+            )
             with self.subTest(bad_target=bad_target):
                 self.assertEqual(proc_bad_out.returncode, 1)
                 self.assertFalse(Path(bad_target).exists())
 
-        # Symlink target file
-        real_target = scratch / "real_target.json"
+        # Symlink target file inside private_dir
+        real_target = private_dir / "real_target.json"
         real_target.write_text('{"sentinel": true}\n', encoding="utf-8")
-        symlink_target = scratch / "symlink_target.json"
+        symlink_target = private_dir / "symlink_target.json"
         os.symlink(str(real_target), str(symlink_target))
         proc_sym = self._run_cli(
-            ["--input", str(valid_in), "--output", str(symlink_target)]
+            [
+                "--input",
+                str(valid_in),
+                "--output",
+                str(symlink_target),
+                "--repo-root",
+                str(repo_root),
+            ],
+            env_overrides=priv_env,
         )
         self.assertEqual(proc_sym.returncode, 1)
         self.assertEqual(real_target.read_text(encoding="utf-8"), '{"sentinel": true}\n')
 
-        # Symlink parent directory
-        real_dir = scratch / "real_dir"
+        # Refuse to overwrite existing regular file inside private_dir
+        proc_overwrite = self._run_cli(
+            [
+                "--input",
+                str(valid_in),
+                "--output",
+                "real_target.json",
+                "--repo-root",
+                str(repo_root),
+            ],
+            env_overrides=priv_env,
+        )
+        self.assertEqual(proc_overwrite.returncode, 1)
+        self.assertEqual(real_target.read_text(encoding="utf-8"), '{"sentinel": true}\n')
+
+        # Symlink parent directory inside private_dir
+        real_dir = private_dir / "real_dir"
         real_dir.mkdir()
-        link_dir = scratch / "link_dir"
+        link_dir = private_dir / "link_dir"
         os.symlink(str(real_dir), str(link_dir))
         proc_sym_dir = self._run_cli(
-            ["--input", str(valid_in), "--output", str(link_dir / "out.json")]
+            [
+                "--input",
+                str(valid_in),
+                "--output",
+                str(link_dir / "out.json"),
+                "--repo-root",
+                str(repo_root),
+            ],
+            env_overrides=priv_env,
         )
         self.assertEqual(proc_sym_dir.returncode, 1)
         self.assertFalse((real_dir / "out.json").exists())
 
         # Simulated mid-write crash leaves zero target and zero .tmp remnants
-        crash_out = scratch / "crash_out.json"
+        crash_out = private_dir / "crash_out.json"
 
         def _crash_hook(_tmp_path: Path) -> None:
             raise RuntimeError("simulated crash before os.replace")
@@ -531,30 +808,36 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
             export_kevh.export_kevh_bridge(
                 valid_in,
                 crash_out,
+                repo_root=repo_root,
+                env=priv_env,
                 before_replace_hook=_crash_hook,
             )
         self.assertFalse(crash_out.exists())
-        self.assertEqual(list(scratch.glob("*.tmp")), [])
+        self.assertEqual(list(private_dir.rglob("*tmp*")), [])
 
     def test_require_kevh_fail_closed_when_unavailable_and_fake_kevh_enforcement(self) -> None:
-        scratch = self._new_scratch()
+        scratch, repo_root, private_dir = self._make_isolated_env(create_private=True)
+        priv_env = {PRIVATE_DIR_ENV: str(private_dir)}
         in_wf01 = scratch / "wf01.json"
         in_wf01.write_text(json.dumps([_make_record(node_id="WF-01")]), encoding="utf-8")
         in_wf02 = scratch / "wf02.json"
         in_wf02.write_text(json.dumps([_make_record(node_id="WF-02")]), encoding="utf-8")
 
         # Missing kevh_root -> fail-closed
-        out_missing = scratch / "out_missing_kevh.json"
+        out_missing = private_dir / "out_missing_kevh.json"
         proc_missing = self._run_cli(
             [
                 "--input",
                 str(in_wf01),
                 "--output",
                 str(out_missing),
+                "--repo-root",
+                str(repo_root),
                 "--require-kevh",
                 "--kevh-root",
                 str(scratch / "does_not_exist"),
-            ]
+            ],
+            env_overrides=priv_env,
         )
         self.assertEqual(proc_missing.returncode, 1)
         self.assertFalse(out_missing.exists())
@@ -562,12 +845,14 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
         # Existing empty kevh_root without kevh package -> fail-closed
         empty_kevh_root = scratch / "empty_kevh_root"
         empty_kevh_root.mkdir()
-        out_unavail = scratch / "out_unavail_kevh.json"
+        out_unavail = private_dir / "out_unavail_kevh.json"
         with _KevhSysScope():
             with self.assertRaises(ContractViolation):
                 export_kevh.export_kevh_bridge(
                     in_wf01,
                     out_unavail,
+                    repo_root=repo_root,
+                    env=priv_env,
                     require_kevh=True,
                     kevh_root=empty_kevh_root,
                 )
@@ -575,18 +860,21 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
 
         # Fake kevh package in scratch -> allows WF-01, rejects WF-02
         site_dir, fake_kevh_root = _create_fake_kevh_in_scratch(scratch)
-        out_ok = scratch / "out_fake_kevh_ok.json"
+        out_ok = private_dir / "out_fake_kevh_ok.json"
         proc_ok = self._run_cli(
             [
                 "--input",
                 str(in_wf01),
                 "--output",
                 str(out_ok),
+                "--repo-root",
+                str(repo_root),
                 "--require-kevh",
                 "--kevh-root",
                 str(fake_kevh_root),
             ],
             extra_pythonpath=site_dir,
+            env_overrides=priv_env,
         )
         self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stderr)
         summary = json.loads(proc_ok.stdout)
@@ -595,36 +883,32 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
         exported = json.loads(out_ok.read_text(encoding="utf-8"))
         self.assertTrue(exported["bridge_metadata"]["kevh_guard_enforced"])
 
-        out_blocked = scratch / "out_fake_kevh_blocked.json"
+        out_blocked = private_dir / "out_fake_kevh_blocked.json"
         proc_blocked = self._run_cli(
             [
                 "--input",
                 str(in_wf02),
                 "--output",
                 str(out_blocked),
+                "--repo-root",
+                str(repo_root),
                 "--require-kevh",
                 "--kevh-root",
                 str(fake_kevh_root),
             ],
             extra_pythonpath=site_dir,
+            env_overrides=priv_env,
         )
         self.assertEqual(proc_blocked.returncode, 1)
         self.assertFalse(out_blocked.exists())
 
     def test_real_kev_harness_integration_allows_wf01_and_rejects_wf02(self) -> None:
-        scratch = self._new_scratch()
+        scratch, repo_root, private_dir = self._make_isolated_env(create_private=True)
+        priv_env = {PRIVATE_DIR_ENV: str(private_dir)}
         real_kevh = _discover_real_kev_harness()
         if real_kevh is None:
-            # Isolated sandbox without sibling repo: verify identical guard path with local stub.
-            site_dir, fake_kevh = _create_fake_kevh_in_scratch(scratch)
-            with _KevhSysScope(prepend_path=site_dir):
-                guard = KevhRedlineGuard(repo_root=fake_kevh, allow_unavailable=False)
-                ok_res = guard.check_node("WF-01")
-                self.assertTrue(ok_res.kevh_available)
-                self.assertTrue(ok_res.enforced)
-                with self.assertRaises(ContractViolation):
-                    guard.check_node("WF-02")
-            return
+            self.fail("real kev-harness repository not found; set KEV_HARNESS_ROOT")
+
         # Direct KevhRedlineGuard verification against real kev-harness
         with _KevhSysScope(prepend_path=real_kevh / "src"):
             guard = KevhRedlineGuard(repo_root=real_kevh, allow_unavailable=False)
@@ -636,41 +920,49 @@ class DistillBridgeIntegrationAndCLITests(unittest.TestCase):
             with self.assertRaises(ContractViolation):
                 guard.check_node("WF-02")
 
-        # End-to-end CLI export against real kev-harness (auto-locating src/kevh via --kevh-root)
+        # End-to-end CLI export against real kev-harness (writing strictly inside .private/)
         in_wf01 = scratch / "real_wf01.json"
         in_wf01.write_text(json.dumps([_make_record(node_id="WF-01")]), encoding="utf-8")
-        out_wf01 = scratch / "real_out_wf01.json"
+        out_wf01 = private_dir / "bridge" / "real_out_wf01.json"
 
         proc_ok = self._run_cli(
             [
                 "--input",
                 str(in_wf01),
                 "--output",
-                str(out_wf01),
+                "bridge/real_out_wf01.json",
+                "--repo-root",
+                str(repo_root),
                 "--require-kevh",
                 "--kevh-root",
                 str(real_kevh),
-            ]
+            ],
+            env_overrides=priv_env,
         )
         self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stderr)
         summary = json.loads(proc_ok.stdout)
         self.assertTrue(summary["ok"])
         self.assertTrue(summary["kevh_guard_enforced"])
         self.assertEqual(summary["distill_bridge_schema_pass_rate"], 1.0)
+        self.assertTrue(out_wf01.is_file())
+        self.assertIn(private_dir.resolve(), Path(summary["output_path"]).resolve().parents)
 
         in_wf02 = scratch / "real_wf02.json"
         in_wf02.write_text(json.dumps([_make_record(node_id="WF-02")]), encoding="utf-8")
-        out_wf02 = scratch / "real_out_wf02.json"
+        out_wf02 = private_dir / "bridge" / "real_out_wf02.json"
         proc_bad = self._run_cli(
             [
                 "--input",
                 str(in_wf02),
                 "--output",
-                str(out_wf02),
+                "bridge/real_out_wf02.json",
+                "--repo-root",
+                str(repo_root),
                 "--require-kevh",
                 "--kevh-root",
                 str(real_kevh),
-            ]
+            ],
+            env_overrides=priv_env,
         )
         self.assertEqual(proc_bad.returncode, 1)
         self.assertFalse(out_wf02.exists())
