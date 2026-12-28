@@ -99,6 +99,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional path to engine-config JSON file.",
     )
     run_parser.add_argument(
+        "--promotion-report",
+        default=None,
+        help="Optional path to verified calibration promotion report JSON (required in active mode).",
+    )
+    run_parser.add_argument(
         "--system1",
         choices=("fake", "http"),
         default="fake",
@@ -566,6 +571,30 @@ def _collect_trajectory_paths(raw_inputs: Sequence[str]) -> List[Path]:
     return collected
 
 
+def _load_promotion_report(path_value: str) -> Dict[str, Any]:
+    """Read and validate a calibration promotion report JSON object from disk."""
+    if not isinstance(path_value, str) or not path_value.strip():
+        raise ContractViolation("promotion_report path must not be empty")
+    raw_text = calibration._read_regular_non_symlink_text(
+        path_value,
+        label="promotion_report",
+    )
+    parsed = calibration._parse_strict_json(
+        raw_text,
+        source_label="promotion_report",
+    )
+    if not isinstance(parsed, dict):
+        raise ContractViolation("promotion_report must be a JSON object")
+    if "report" in parsed and not any(
+        key in parsed for key in ("ece", "human_approved", "sample_count")
+    ):
+        inner = parsed["report"]
+        if not isinstance(inner, dict):
+            raise ContractViolation("promotion_report.report must be a JSON object")
+        return inner
+    return parsed
+
+
 def _handle_run(
     args: argparse.Namespace,
     effective_env: Mapping[str, str],
@@ -585,6 +614,10 @@ def _handle_run(
         cfg = load_config(Path(args.config))
     else:
         cfg = _default_shadow_config()
+
+    loaded_report: Optional[Dict[str, Any]] = None
+    if args.promotion_report is not None:
+        loaded_report = _load_promotion_report(args.promotion_report)
 
     memory_cfg = MemoryConfig.from_args_env(args, effective_env)
     if args.memory_query is not None and (
@@ -679,6 +712,8 @@ def _handle_run(
         system1_client=system1_client,
         trajectory_store=trajectory_store,
         env=effective_env,
+        promotion_report=loaded_report,
+        require_promotion_gate=(cfg.shadow_mode.mode == "active"),
     )
 
     manual_domain_rules = tuple(args.domain_rule) if args.domain_rule else ()

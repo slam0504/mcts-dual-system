@@ -10,6 +10,7 @@ from mcts_engine.config import EngineConfig
 from mcts_engine.errors import ConfigError, ContractViolation
 
 MAX_ECE_CEILING = 0.05
+_MISSING = object()
 VALID_SHADOW_MODES: FrozenSet[str] = frozenset({"shadow", "active", "l2_only"})
 FIXED_SHADOW_FLAGS: Mapping[str, bool] = MappingProxyType(
     {
@@ -39,6 +40,14 @@ class ShadowSafetyFlags:
             "decision_applied": self.decision_applied,
             "finding_c_permitted": self.finding_c_permitted,
         }
+
+
+def _safe_repr(value: Any) -> str:
+    """Format value via repr(), falling back to its type name if repr() fails."""
+    try:
+        return repr(value)
+    except Exception:
+        return f"<{type(value).__name__}>"
 
 
 def _validate_ece_threshold(ece_max: Any) -> float:
@@ -226,14 +235,76 @@ class ShadowGate:
     ) -> bool:
         """Recommend promotion only when ece <= ece_max and human_approved is True."""
         if isinstance(ece, bool) or not isinstance(ece, (int, float, Decimal)):
-            raise ContractViolation(f"ece must be a finite number, got {ece!r}")
-        ece_f = float(ece)
+            raise ContractViolation(f"ece must be a finite number, got {_safe_repr(ece)}")
+        try:
+            ece_f = float(ece)
+        except (OverflowError, ValueError, TypeError) as exc:
+            raise ContractViolation(
+                f"ece must be finite and within [0.0, 1.0], got {_safe_repr(ece)}"
+            ) from exc
         if not math.isfinite(ece_f) or ece_f < 0.0 or ece_f > 1.0:
             raise ContractViolation(
-                f"ece must be finite and within [0.0, 1.0], got {ece!r}"
+                f"ece must be finite and within [0.0, 1.0], got {_safe_repr(ece)}"
             )
         if not isinstance(human_approved, bool):
             raise ContractViolation(
-                f"human_approved must be a bool, got {human_approved!r}"
+                f"human_approved must be a bool, got {_safe_repr(human_approved)}"
             )
         return ece_f <= self._ece_max and human_approved is True
+
+    def assert_active_promotion(self, report: Any) -> None:
+        """Fail closed unless active mode is backed by a verified promotion report."""
+        if self._mode != "active":
+            return
+        if report is None:
+            raise ContractViolation(
+                "active mode requires a verified calibration promotion report"
+            )
+
+        def _read_field(name: str) -> Any:
+            if isinstance(report, Mapping):
+                return report[name] if name in report else _MISSING
+            return getattr(report, name, _MISSING)
+
+        sample_count = _read_field("sample_count")
+        if sample_count is _MISSING:
+            raise ContractViolation("promotion report is missing 'sample_count'")
+        if (
+            isinstance(sample_count, bool)
+            or not isinstance(sample_count, int)
+            or sample_count < 1
+        ):
+            raise ContractViolation(
+                f"promotion report 'sample_count' must be an int >= 1, got {_safe_repr(sample_count)}"
+            )
+
+        human_approved = _read_field("human_approved")
+        if human_approved is _MISSING:
+            raise ContractViolation("promotion report is missing 'human_approved'")
+        if human_approved is not True:
+            raise ContractViolation(
+                "promotion report 'human_approved' must be True to enter active mode"
+            )
+
+        ece = _read_field("ece")
+        if ece is _MISSING:
+            raise ContractViolation("promotion report is missing 'ece'")
+        if not self.can_promote(ece, human_approved=True):
+            raise ContractViolation(
+                f"promotion report ECE {_safe_repr(ece)} exceeds gate ece_max {_safe_repr(self._ece_max)}"
+            )
+
+        can_promote_val = _read_field("can_promote")
+        if can_promote_val is not _MISSING and can_promote_val is not True:
+            raise ContractViolation(
+                "promotion report 'can_promote' must be True when present"
+            )
+
+        recommendation_val = _read_field("recommendation")
+        if recommendation_val is not _MISSING and (
+            not isinstance(recommendation_val, str)
+            or recommendation_val != "promote"
+        ):
+            raise ContractViolation(
+                "promotion report 'recommendation' must be 'promote' when present"
+            )

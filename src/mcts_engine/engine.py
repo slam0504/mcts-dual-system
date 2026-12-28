@@ -470,8 +470,16 @@ class DecisionEngine:
         max_workers: int = 4,
         pre_acquire_hook: Optional[Callable[[str, str], None]] = None,
         schema_dir: Optional[Path] = None,
+        promotion_report: Optional[Any] = None,
+        require_promotion_gate: bool = False,
     ) -> None:
         valid_cfg, shadow_gate = _validate_engine_config(config)
+        if not isinstance(require_promotion_gate, bool):
+            raise ContractViolation("require_promotion_gate must be a bool")
+        if valid_cfg.shadow_mode.mode == MODE_ACTIVE and (
+            require_promotion_gate or promotion_report is not None
+        ):
+            shadow_gate.assert_active_promotion(promotion_report)
         if not isinstance(policy_generator, PolicyGeneratorProtocol):
             raise ContractViolation(
                 "policy_generator must implement PolicyGeneratorProtocol.generate_candidates()"
