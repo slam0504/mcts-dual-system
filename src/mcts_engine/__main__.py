@@ -11,7 +11,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, TextIO, Tuple
 
-from mcts_engine import calibration, distill, overlay
+from mcts_engine import calibration, distill, overlay, shadow_store
 from mcts_engine.config import (
     CalibrationGateConfig,
     EarlyStoppingConfig,
@@ -212,6 +212,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--search-tree-rel-path",
         default=None,
         help="Optional relative path inside private dir for search tree snapshot output.",
+    )
+    run_parser.add_argument(
+        "--save-shadow-observations",
+        action="store_true",
+        default=False,
+        help="Persist shadow observations JSONL into the private overlay directory.",
+    )
+    run_parser.add_argument(
+        "--shadow-observations-rel-path",
+        default=None,
+        help="Optional relative path inside private dir for shadow observations JSONL output.",
     )
     run_parser.add_argument(
         "--memory-rag",
@@ -585,12 +596,16 @@ def _handle_run(
     save_search_tree = bool(
         args.save_search_tree or args.search_tree_rel_path is not None
     )
+    save_shadow_observations = bool(
+        args.save_shadow_observations or args.shadow_observations_rel_path is not None
+    )
 
     private_root: Optional[Path] = None
     search_tree_rel: Optional[Path] = None
+    shadow_obs_rel: Optional[Path] = None
     repo_root_path = Path(args.repo_root)
 
-    if save_trajectory or save_search_tree:
+    if save_trajectory or save_search_tree or save_shadow_observations:
         private_root = overlay.require_private_dir(
             repo_root_path,
             env=effective_env,
@@ -612,6 +627,19 @@ def _handle_run(
             )
             _validate_private_target_boundary(
                 repo_root_path, private_root, search_tree_rel
+            )
+        if save_shadow_observations:
+            if cfg.shadow_mode.mode != "shadow":
+                raise ContractViolation(
+                    "saving shadow observations requires shadow_mode.mode == 'shadow'"
+                )
+            shadow_obs_rel = shadow_store.validate_shadow_obs_rel_path(
+                f"shadow/shadow-observations-{safe_tree_id}.jsonl"
+                if args.shadow_observations_rel_path is None
+                else args.shadow_observations_rel_path
+            )
+            _validate_private_target_boundary(
+                repo_root_path, private_root, shadow_obs_rel
             )
 
     if args.system1 == "fake":
@@ -710,6 +738,24 @@ def _handle_run(
             result.search_tree_snapshot,
         )
 
+    shadow_outcome: Optional[shadow_store.ShadowObservationPersistenceOutcome] = None
+    if save_shadow_observations:
+        assert private_root is not None and shadow_obs_rel is not None
+        shadow_observations = shadow_store.extract_shadow_observations(
+            engine.shadow_observations,
+            tree_id=args.tree_id,
+            effective_mode=result.effective_mode,
+            stop_reason=result.stop_reason,
+            viable=result.viable,
+        )
+        shadow_outcome = shadow_store.persist_shadow_observations(
+            repo_root_path,
+            shadow_observations,
+            output_rel_path=shadow_obs_rel,
+            env=effective_env,
+            private_dir_env=cfg.overlay.private_dir_env,
+        )
+
     traj_outcome = result.trajectory_outcome
     payload: Dict[str, Any] = {
         "command": "run",
@@ -734,6 +780,8 @@ def _handle_run(
     }
     if memory_result is not None:
         payload["memory_context"] = memory_result.to_summary()
+    if shadow_outcome is not None:
+        payload["shadow_observations"] = shadow_outcome.to_dict()
     return payload
 
 
