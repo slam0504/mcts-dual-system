@@ -89,6 +89,7 @@
   ```
   - 支援 `--system1 fake`（內建離線 `FakeFastEvaluator`）或 `--system1 http --system1-url <url>`（`HttpSystemOneTransport`）。
   - 選填 `--config` 載入 `engine-config` JSON；選填 `--node-id`、`--kevh-root`、`--kevh-registry` 與 `--require-kevh` 於推論前執行 `kevh` 紅線層級檢核；預設寫入私密軌跡（可用 `--no-save-trajectory` 停用）。
+  - 選填 `--promotion-report <path>`：載入由 `calibrate` 產出的校準晉升報告 JSON（支援頂層欄位或 `report` 巢狀格式）。當 `--config` 將 `shadow_mode.mode` 設為 `"active"` 時為**強制必填（fail-closed）**，引擎會透過 `ShadowGate.assert_active_promotion()` 驗證 `sample_count >= 1`、`human_approved == true`、`ece <= ece_max` 及 `can_promote`／`recommendation` 一致性，缺少、格式錯誤或未達門檻一律拋出 `ContractViolation` 並以 exit `1` 中止（`shadow` 與 `l2_only` 模式不受影響）。
   - 選填雙層唯讀記憶載入（固定先 RAG 後 AC）：`--memory-rag`、`--memory-ac`、`--rag-root`、`--rag-db`、`--rag-project`、`--ac-root`、`--ac-python`、`--ac-config-dir`、`--ac-local-config`、`--ac-cwd`、`--memory-query`（預設取 `--goal`）、`--memory-timeout`（預設 `10.0` 秒，須為正有限數）、`--require-memory`。啟用時（顯式 CLI 旗標或設定非空對應環境變數）將手動規則置於最前並附加記憶結果，於輸出 JSON 附帶 `memory_context` 摘要；未啟用任何記憶旗標或環境變數時不執行載入亦不輸出 `memory_context`。預設採軟降級（記錄 `warnings` 繼續推演），加上 `--require-memory` 時任一啟用層失敗即 fail-closed 退出；若參數觸犯寫入關鍵字或 `..` 路徑穿越護欄，一律以 `ContractViolation` 中止。
 - **`export`**：依顯式 `--task-map`（`tree_id` 對應 `task_id`）匯出 `expert_train.jsonl`、`expert_val.jsonl`、`dpo_train.jsonl` 與 `dpo_val.jsonl` 至私密目錄：
   ```sh
