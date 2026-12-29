@@ -19,8 +19,9 @@ if str(REPO_ROOT) not in sys.path:
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from mcts_engine.active_gate import RuntimeVersionTuple, compute_config_fingerprint
 from mcts_engine.config import EngineConfig, load_config
-from mcts_engine.engine import DecisionEngine
+from mcts_engine.engine import ActionRoutedFastEvaluator, DecisionEngine, StepClock
 from mcts_engine.errors import ContractViolation
 from mcts_engine.generators import (
     DeadlineRecordingFinalExecutor,
@@ -100,6 +101,44 @@ def _make_config(
         },
     }
     return load_config(raw, schema_dir=SCHEMAS_DIR)
+
+
+def _active_gate_kwargs(
+    cfg: EngineConfig,
+    *,
+    dataset_fingerprint: str = "ds-sys2-deadline-v1",
+) -> Dict[str, Any]:
+    vt = RuntimeVersionTuple(
+        model_version=cfg.system1.model_id,
+        config_fingerprint=compute_config_fingerprint(cfg),
+        dataset_fingerprint=dataset_fingerprint,
+    )
+    return {
+        "promotion_report": {
+            "schema_version": 1,
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "sample_count": 20,
+            "ece": 0.02,
+            "abstain_rate": 0.10,
+            "abstain_count": 2,
+            "abstain_denominator": 20,
+            "post_fallback_calls": 0,
+            "human_approved": True,
+            "can_promote": True,
+            "recommendation": "promote",
+        },
+        "approval_record": {
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "approved": True,
+            "approved_by": "test-reviewer",
+            "approval_ref": "APR-TEST-DL-001",
+        },
+        "runtime_version_tuple": vt,
+    }
 
 
 def _extract_leaf_action_id(state_text: str) -> str:
@@ -245,19 +284,25 @@ class System2DeadlineTests(unittest.TestCase):
 
     def _assert_policy_fake_clock_and_legacy_contracts(self) -> None:
         # (a) Pre-call deadline depletion immediately before PolicyGenerator dispatch.
-        pre_clock = _SequenceClock((100.0, 100.5, 101.2))
+        pre_clock = StepClock(sequence=(100.0, 100.5, 101.2))
         pre_gen = DeadlineScriptedPolicyGenerator(
             default_candidates=(Candidate("step_a", "never dispatched"),)
         )
         pre_exec = DeadlineRecordingFinalExecutor()
-        pre_client = _FakeSystem1Client()
+        pre_client = ActionRoutedFastEvaluator(
+            model="kev-4b",
+            default_noul=(0.92, 0.25),
+            default_score=8.0,
+        )
+        pre_cfg = _make_config(max_iterations=3, full_run_max_seconds=1.0)
         pre_res = DecisionEngine(
-            _make_config(max_iterations=3, full_run_max_seconds=1.0),
+            pre_cfg,
             pre_gen,
             pre_exec,
             system1_client=pre_client,
             clock=pre_clock,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(pre_cfg),
         ).run("Pre-call deadline exhaustion", tree_id="tree-s08-pre-policy")
         self.assertEqual(pre_res.stop_reason, STOP_LATENCY_BUDGET_EXHAUSTED)
         self.assertEqual(pre_gen.call_count, 0)
@@ -266,14 +311,7 @@ class System2DeadlineTests(unittest.TestCase):
         self.assertEqual(pre_exec.call_count, 0)
 
         # (b) Exact deducted timeout passed across rounds: round 1 gets 2.0s; after +0.6s round 2 gets 1.4s.
-        deduct_clock = _FakeClock(initial=100.0)
-        round_calls = [0]
-
-        def _advance_after_round_one(primitive: str, _aid: str) -> None:
-            if primitive == "score" and round_calls[0] == 0:
-                round_calls[0] = 1
-                deduct_clock.advance(0.6)
-
+        deduct_clock = StepClock(initial=100.0)
         deduct_gen = DeadlineScriptedPolicyGenerator(
             by_node_id={
                 "root": (Candidate("r1_act", "round 1 step"),),
@@ -281,14 +319,22 @@ class System2DeadlineTests(unittest.TestCase):
             }
         )
         deduct_exec = DeadlineRecordingFinalExecutor()
-        deduct_client = _FakeSystem1Client(on_call=_advance_after_round_one)
+        deduct_client = ActionRoutedFastEvaluator(
+            model="kev-4b",
+            default_noul=(0.92, 0.25),
+            default_score=8.0,
+            step_clock=deduct_clock,
+            advance_once_on_primitive={"score": 0.6},
+        )
+        deduct_cfg = _make_config(max_iterations=2, full_run_max_seconds=2.0)
         deduct_res = DecisionEngine(
-            _make_config(max_iterations=2, full_run_max_seconds=2.0),
+            deduct_cfg,
             deduct_gen,
             deduct_exec,
             system1_client=deduct_client,
             clock=deduct_clock,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(deduct_cfg),
         ).run("Exact deadline deduction", tree_id="tree-s08-deduct")
         self.assertEqual(deduct_res.stop_reason, STOP_MAX_ITERATIONS)
         self.assertEqual(deduct_gen.call_count, 2)
@@ -301,7 +347,7 @@ class System2DeadlineTests(unittest.TestCase):
         self.assertAlmostEqual(deduct_exec.recorded_timeouts[0], 1.4, places=6)
 
         # (c) Post-call overrun during PolicyGenerator aborts expansion and System 1 calls.
-        post_clock = _FakeClock(initial=200.0)
+        post_clock = StepClock(initial=200.0)
 
         def _overrun_in_policy(
             _snap: StateSnapshot,
@@ -313,14 +359,20 @@ class System2DeadlineTests(unittest.TestCase):
 
         post_gen = DeadlineScriptedPolicyGenerator(callback=_overrun_in_policy)
         post_exec = DeadlineRecordingFinalExecutor()
-        post_client = _FakeSystem1Client()
+        post_client = ActionRoutedFastEvaluator(
+            model="kev-4b",
+            default_noul=(0.92, 0.25),
+            default_score=8.0,
+        )
+        post_cfg = _make_config(max_iterations=3, full_run_max_seconds=2.0)
         post_res = DecisionEngine(
-            _make_config(max_iterations=3, full_run_max_seconds=2.0),
+            post_cfg,
             post_gen,
             post_exec,
             system1_client=post_client,
             clock=post_clock,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(post_cfg),
         ).run("Post-call policy overrun", tree_id="tree-s08-post-policy")
         self.assertEqual(post_res.stop_reason, STOP_LATENCY_BUDGET_EXHAUSTED)
         self.assertEqual(post_gen.call_count, 1)
@@ -332,7 +384,7 @@ class System2DeadlineTests(unittest.TestCase):
         self.assertEqual(post_exec.call_count, 0)
 
         # (e) Legacy test doubles without timeout kwarg remain 100% compatible.
-        legacy_clock = _TickAndAdvanceClock(initial=500.0, tick_per_read=0.05)
+        legacy_clock = StepClock(initial=500.0, step_on_read=0.05)
         legacy_gen = ScriptedPolicyGenerator(
             by_node_id={
                 "root": (Candidate("leg_1", "legacy step 1"),),
@@ -340,14 +392,20 @@ class System2DeadlineTests(unittest.TestCase):
             }
         )
         legacy_exec = RecordingFinalExecutor()
-        legacy_client = _FakeSystem1Client()
+        legacy_client = ActionRoutedFastEvaluator(
+            model="kev-4b",
+            default_noul=(0.92, 0.25),
+            default_score=8.0,
+        )
+        legacy_cfg = _make_config(max_iterations=2, full_run_max_seconds=1.0)
         legacy_res = DecisionEngine(
-            _make_config(max_iterations=2, full_run_max_seconds=1.0),
+            legacy_cfg,
             legacy_gen,
             legacy_exec,
             system1_client=legacy_client,
             clock=legacy_clock,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(legacy_cfg),
         ).run("Legacy compatibility", tree_id="tree-s08-legacy")
         self.assertEqual(legacy_res.stop_reason, STOP_MAX_ITERATIONS)
         self.assertTrue(legacy_res.viable)
@@ -357,24 +415,27 @@ class System2DeadlineTests(unittest.TestCase):
 
     def _assert_executor_fake_clock_contracts(self) -> None:
         # (a) Viable search completes iterations, then clock is past run_deadline before FinalExecutor.
-        pre_exec_clock = _FakeClock(initial=100.0)
-
-        def _exhaust_during_round_one(primitive: str, _aid: str) -> None:
-            if primitive == "score":
-                pre_exec_clock.advance(1.2)
-
+        pre_exec_clock = StepClock(initial=100.0)
         pre_exec_gen = DeadlineScriptedPolicyGenerator(
             by_node_id={"root": (Candidate("step_done", "converges round 1"),)}
         )
         pre_exec = DeadlineRecordingFinalExecutor()
-        pre_exec_client = _FakeSystem1Client(on_call=_exhaust_during_round_one)
+        pre_exec_client = ActionRoutedFastEvaluator(
+            model="kev-4b",
+            default_noul=(0.92, 0.25),
+            default_score=8.0,
+            step_clock=pre_exec_clock,
+            advance_on_primitive={"score": 1.2},
+        )
+        pre_exec_cfg = _make_config(max_iterations=1, full_run_max_seconds=1.0)
         pre_exec_engine = DecisionEngine(
-            _make_config(max_iterations=1, full_run_max_seconds=1.0),
+            pre_exec_cfg,
             pre_exec_gen,
             pre_exec,
             system1_client=pre_exec_client,
             clock=pre_exec_clock,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(pre_exec_cfg),
         )
         with self.assertRaises(ContractViolation):
             pre_exec_engine.run("Pre-executor deadline exhausted", tree_id="tree-s08-pre-exec")
@@ -382,12 +443,7 @@ class System2DeadlineTests(unittest.TestCase):
 
         # (c) FinalExecutor has remaining budget (0.3s), advances past run_deadline inside formatter,
         # and returns non-empty text -> DecisionEngine must reject post-call overrun.
-        post_exec_clock = _FakeClock(initial=100.0)
-
-        def _advance_before_convergence(primitive: str, _aid: str) -> None:
-            if primitive == "score":
-                post_exec_clock.advance(0.7)
-
+        post_exec_clock = StepClock(initial=100.0)
         observed_exec_timeouts: List[Optional[float]] = []
 
         def _slow_formatter(
@@ -404,14 +460,22 @@ class System2DeadlineTests(unittest.TestCase):
             by_node_id={"root": (Candidate("step_post", "converges before slow executor"),)}
         )
         post_exec = DeadlineRecordingFinalExecutor(formatter=_slow_formatter)
-        post_exec_client = _FakeSystem1Client(on_call=_advance_before_convergence)
+        post_exec_client = ActionRoutedFastEvaluator(
+            model="kev-4b",
+            default_noul=(0.92, 0.25),
+            default_score=8.0,
+            step_clock=post_exec_clock,
+            advance_on_primitive={"score": 0.7},
+        )
+        post_exec_cfg = _make_config(max_iterations=1, full_run_max_seconds=1.0)
         post_exec_engine = DecisionEngine(
-            _make_config(max_iterations=1, full_run_max_seconds=1.0),
+            post_exec_cfg,
             post_exec_gen,
             post_exec,
             system1_client=post_exec_client,
             clock=post_exec_clock,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(post_exec_cfg),
         )
         with self.assertRaises(ContractViolation):
             post_exec_engine.run("Post-executor overrun", tree_id="tree-s08-post-exec")
@@ -447,13 +511,19 @@ class System2DeadlineTests(unittest.TestCase):
             )
             policy_gen = HttpPolicyGenerator(gateway)
             executor = DeadlineRecordingFinalExecutor()
-            client = _FakeSystem1Client()
+            client = ActionRoutedFastEvaluator(
+                model="kev-4b",
+                default_noul=(0.92, 0.25),
+                default_score=8.0,
+            )
+            engine_cfg = _make_config(max_iterations=1, full_run_max_seconds=1.0)
             engine = DecisionEngine(
-                _make_config(max_iterations=1, full_run_max_seconds=1.0),
+                engine_cfg,
                 policy_gen,
                 executor,
                 system1_client=client,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(engine_cfg),
             )
 
             t0 = time.monotonic()
@@ -483,11 +553,7 @@ class System2DeadlineTests(unittest.TestCase):
         self._assert_executor_fake_clock_contracts()
 
         # (a-http) Pre-executor deadline exhausted -> HttpFinalExecutor receives 0 HTTP requests.
-        pre_http_clock = _FakeClock(initial=300.0)
-
-        def _exhaust_before_http_exec(primitive: str, _aid: str) -> None:
-            if primitive == "score":
-                pre_http_clock.advance(1.5)
+        pre_http_clock = StepClock(initial=300.0)
 
         with LocalChatServer() as zero_req_server:
             zero_gateway = HttpChatGateway(
@@ -501,14 +567,22 @@ class System2DeadlineTests(unittest.TestCase):
             zero_gen = DeadlineScriptedPolicyGenerator(
                 by_node_id={"root": (Candidate("done_step", "viable path"),)}
             )
-            zero_client = _FakeSystem1Client(on_call=_exhaust_before_http_exec)
+            zero_client = ActionRoutedFastEvaluator(
+                model="kev-4b",
+                default_noul=(0.92, 0.25),
+                default_score=8.0,
+                step_clock=pre_http_clock,
+                advance_on_primitive={"score": 1.5},
+            )
+            zero_cfg = _make_config(max_iterations=1, full_run_max_seconds=1.0)
             zero_engine = DecisionEngine(
-                _make_config(max_iterations=1, full_run_max_seconds=1.0),
+                zero_cfg,
                 zero_gen,
                 zero_exec,
                 system1_client=zero_client,
                 clock=pre_http_clock,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(zero_cfg),
             )
             with self.assertRaises(ContractViolation):
                 zero_engine.run("Zero HTTP requests when budget exhausted", tree_id="tree-s08-http-zero")
@@ -533,29 +607,32 @@ class System2DeadlineTests(unittest.TestCase):
             )
             policy_gen = HttpPolicyGenerator(gateway)
             final_exec = HttpFinalExecutor(gateway)
-            exec_t0 = [0.0]
-
-            def _consume_part_of_budget(primitive: str, _aid: str) -> None:
-                if primitive == "score":
-                    time.sleep(0.75)
-                    exec_t0[0] = time.monotonic()
-
-            client = _FakeSystem1Client(on_call=_consume_part_of_budget)
+            client = ActionRoutedFastEvaluator(
+                model="kev-4b",
+                default_noul=(0.92, 0.25),
+                default_score=8.0,
+                sleep_on_primitive={"score": 0.75},
+            )
+            engine_cfg = _make_config(max_iterations=1, full_run_max_seconds=1.0)
             engine = DecisionEngine(
-                _make_config(max_iterations=1, full_run_max_seconds=1.0),
+                engine_cfg,
                 policy_gen,
                 final_exec,
                 system1_client=client,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(engine_cfg),
             )
 
             t0 = time.monotonic()
             # AC-ASSERT: MCTSP3_S08_2 DecisionEngine blocks FinalExecutor dispatch at 0 requests when budget is exhausted, deducts timeout during execution, and rejects post-call overruns
             with self.assertRaises(ContractViolation):
                 engine.run("Enforce run_deadline on FinalExecutor", tree_id="tree-s08-http-exec")
-            self.assertGreater(exec_t0[0], 0.0)
+            score_ts = client.primitive_timestamps.get("score", [])
+            self.assertTrue(score_ts)
+            exec_t0 = score_ts[-1]
+            self.assertGreater(exec_t0, 0.0)
             total_elapsed = time.monotonic() - t0
-            exec_elapsed = time.monotonic() - exec_t0[0]
+            exec_elapsed = time.monotonic() - exec_t0
             self.assertLess(exec_elapsed, 0.70)
             self.assertLess(total_elapsed, 1.45)
             self.assertEqual(exec_delay_server.request_count, 2)
@@ -600,12 +677,18 @@ class System2DeadlineTests(unittest.TestCase):
                 max_retries=0,
                 opener=opener_pol,
             )
+            pol_cfg = _make_config(max_iterations=1, full_run_max_seconds=1.0)
             pol_engine = DecisionEngine(
-                _make_config(max_iterations=1, full_run_max_seconds=1.0),
+                pol_cfg,
                 HttpPolicyGenerator(gw_pol),
                 DeadlineRecordingFinalExecutor(),
-                system1_client=_FakeSystem1Client(),
+                system1_client=ActionRoutedFastEvaluator(
+                    model="kev-4b",
+                    default_noul=(0.92, 0.25),
+                    default_score=8.0,
+                ),
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(pol_cfg),
             )
             t0_pol = time.monotonic()
             with self.assertRaises(ContractViolation):
@@ -638,27 +721,31 @@ class System2DeadlineTests(unittest.TestCase):
                 max_retries=0,
                 opener=opener_exec,
             )
-            sp_exec_t0 = [0.0]
-
-            def _consume_for_sp_exec(primitive: str, _aid: str) -> None:
-                if primitive == "score":
-                    time.sleep(0.75)
-                    sp_exec_t0[0] = time.monotonic()
-
+            exec_client = ActionRoutedFastEvaluator(
+                model="kev-4b",
+                default_noul=(0.92, 0.25),
+                default_score=8.0,
+                sleep_on_primitive={"score": 0.75},
+            )
+            exec_cfg = _make_config(max_iterations=1, full_run_max_seconds=1.0)
             exec_engine = DecisionEngine(
-                _make_config(max_iterations=1, full_run_max_seconds=1.0),
+                exec_cfg,
                 DeadlineScriptedPolicyGenerator(
                     by_node_id={"root": (Candidate("sp_step", "converge to slow executor"),)}
                 ),
                 HttpFinalExecutor(gw_exec),
-                system1_client=_FakeSystem1Client(on_call=_consume_for_sp_exec),
+                system1_client=exec_client,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(exec_cfg),
             )
             t0_exec = time.monotonic()
             with self.assertRaises(ContractViolation):
                 exec_engine.run("Sandbox socketpair executor deadline", tree_id="tree-s08-sp-exec")
-            self.assertGreater(sp_exec_t0[0], 0.0)
-            self.assertLess(time.monotonic() - sp_exec_t0[0], 0.70)
+            sp_score_ts = exec_client.primitive_timestamps.get("score", [])
+            self.assertTrue(sp_score_ts)
+            sp_exec_t0 = sp_score_ts[-1]
+            self.assertGreater(sp_exec_t0, 0.0)
+            self.assertLess(time.monotonic() - sp_exec_t0, 0.70)
             self.assertLess(time.monotonic() - t0_exec, 1.45)
             self.assertEqual(opener_exec.request_count, 1)
         finally:
