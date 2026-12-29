@@ -19,8 +19,10 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from mcts_engine import schema_check
+from mcts_engine.active_gate import RuntimeVersionTuple, compute_config_fingerprint
+from mcts_engine.adapter import System1Adapter
 from mcts_engine.config import EngineConfig, load_config
-from mcts_engine.engine import DecisionEngine
+from mcts_engine.engine import ActionRoutedFastEvaluator, DecisionEngine, StepClock
 from mcts_engine.errors import ConfigError, ContractViolation
 from mcts_engine.fake_evaluator import FakeFastEvaluator
 from mcts_engine.generators import (
@@ -135,6 +137,46 @@ def _make_config(
         },
     }
     return load_config(raw, schema_dir=SCHEMAS_DIR)
+
+
+def _active_gate_kwargs(
+    cfg: EngineConfig,
+    *,
+    dataset_fingerprint: str = "ds-engine-decision-v1",
+) -> Dict[str, Any]:
+    if cfg.shadow_mode.mode != MODE_ACTIVE:
+        return {}
+    vt = RuntimeVersionTuple(
+        model_version=cfg.system1.model_id,
+        config_fingerprint=compute_config_fingerprint(cfg),
+        dataset_fingerprint=dataset_fingerprint,
+    )
+    return {
+        "promotion_report": {
+            "schema_version": 1,
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "sample_count": 20,
+            "ece": 0.02,
+            "abstain_rate": 0.10,
+            "abstain_count": 2,
+            "abstain_denominator": 20,
+            "post_fallback_calls": 0,
+            "human_approved": True,
+            "can_promote": True,
+            "recommendation": "promote",
+        },
+        "approval_record": {
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "approved": True,
+            "approved_by": "test-reviewer",
+            "approval_ref": "APR-TEST-ED-001",
+        },
+        "runtime_version_tuple": vt,
+    }
 
 
 def _extract_leaf_action_id(state_text: str) -> str:
@@ -375,7 +417,7 @@ class DecisionEngineTests(unittest.TestCase):
             "b4": 0.15,
             "b_pruned": 0.05,
         }
-        client = _ActionRoutedClient(
+        client = ActionRoutedFastEvaluator(
             model="kev-4b",
             choice_weights=choice_weights,
             score_by_action=score_map,
@@ -386,6 +428,7 @@ class DecisionEngineTests(unittest.TestCase):
             executor,
             system1_client=client,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
 
         result = engine.run(
@@ -452,6 +495,7 @@ class DecisionEngineTests(unittest.TestCase):
             goal_exec,
             system1_client=goal_eval,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         goal_res = goal_engine.run("Immediate target", tree_id="tree-s09-1-goal")
         self.assertEqual(goal_res.stop_reason, STOP_GOAL_REACHED)
@@ -467,6 +511,7 @@ class DecisionEngineTests(unittest.TestCase):
                     goal_gen,
                     goal_exec,
                     policy_temperature=bad_temp,  # type: ignore[arg-type]
+                    **_active_gate_kwargs(cfg),
                 )
 
         # Verify fail-closed validation on empty/duplicate Candidate sequences and custom formatter.
@@ -494,6 +539,7 @@ class DecisionEngineTests(unittest.TestCase):
             fmt_exec,
             system1_client=queued_eval,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         ).run("Queued policy run", tree_id="tree-s09-1-q")
         self.assertEqual(queued_res.final_output, "CUSTOM:2:root:q_only:0.1")
 
@@ -505,7 +551,7 @@ class DecisionEngineTests(unittest.TestCase):
             "MCTS_S09_2",
             "stepping monotonic clock reaching full_run_max_seconds after round 2 before round 3 expansion",
         )
-        clock = _SteppingClock(initial=100.0)
+        clock = StepClock(initial=100.0)
         cfg = _make_config(
             mode=MODE_ACTIVE,
             max_iterations=10,
@@ -531,15 +577,7 @@ class DecisionEngineTests(unittest.TestCase):
         )
         executor = RecordingFinalExecutor()
 
-        def _advance_on_call(primitive: str, leaf_aid: str) -> None:
-            if primitive == "choice":
-                clock.advance(0.30)
-            elif primitive == "noul":
-                clock.advance(0.40 if leaf_aid == "beta_next" else 0.10)
-            elif primitive == "score":
-                clock.advance(0.50 if leaf_aid == "beta_next" else 0.20)
-
-        client = _ActionRoutedClient(
+        client = ActionRoutedFastEvaluator(
             model="kev-4b",
             choice_weights={
                 "step_alpha": 0.45,
@@ -552,7 +590,12 @@ class DecisionEngineTests(unittest.TestCase):
                 "step_beta": 8.2,
                 "beta_next": 9.1,
             },
-            on_call=_advance_on_call,
+            step_clock=clock,
+            advance_on_primitive={"choice": 0.30, "noul": 0.10, "score": 0.20},
+            advance_on_action={
+                "noul": {"beta_next": 0.40},
+                "score": {"beta_next": 0.50},
+            },
         )
         engine = DecisionEngine(
             cfg,
@@ -561,10 +604,11 @@ class DecisionEngineTests(unittest.TestCase):
             system1_client=client,
             clock=clock,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         result = engine.run("Complete bounded migration", tree_id="tree-s09-2")
 
-        clock_one = _SteppingClock(initial=200.0)
+        clock_one = StepClock(initial=200.0)
         cfg_one = _make_config(
             mode=MODE_ACTIVE,
             max_iterations=6,
@@ -586,20 +630,12 @@ class DecisionEngineTests(unittest.TestCase):
         )
         exec_one = RecordingFinalExecutor()
 
-        def _advance_past_one_sec(primitive: str, leaf_aid: str) -> None:
-            del leaf_aid
-            if primitive == "choice":
-                clock_one.advance(0.30)
-            elif primitive == "noul":
-                clock_one.advance(0.20)
-            elif primitive == "score":
-                clock_one.advance(0.35)
-
-        client_one = _ActionRoutedClient(
+        client_one = ActionRoutedFastEvaluator(
             model="kev-4b",
             choice_weights={"cand_low": 0.5, "cand_high": 0.5},
             score_by_action={"cand_low": 3.7, "cand_high": 8.2},
-            on_call=_advance_past_one_sec,
+            step_clock=clock_one,
+            advance_on_primitive={"choice": 0.30, "noul": 0.20, "score": 0.35},
         )
         engine_one = DecisionEngine(
             cfg_one,
@@ -608,6 +644,7 @@ class DecisionEngineTests(unittest.TestCase):
             system1_client=client_one,
             clock=clock_one,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg_one),
         )
         res_one = engine_one.run("One-second budget search", tree_id="tree-s09-2b")
 
@@ -657,7 +694,7 @@ class DecisionEngineTests(unittest.TestCase):
             }
         )
         executor = RecordingFinalExecutor()
-        client = _ActionRoutedClient(
+        client = ActionRoutedFastEvaluator(
             model="kev-4b",
             choice_weights={
                 "unsafe_1": 0.45,
@@ -676,6 +713,7 @@ class DecisionEngineTests(unittest.TestCase):
             executor,
             system1_client=client,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         result = engine.run("Execute guarded maintenance", tree_id="tree-s09-3")
 
@@ -1408,39 +1446,51 @@ class DecisionEngineTests(unittest.TestCase):
         )
         probe_dispatches_by_mode: Dict[str, List[Tuple[str, float]]] = {}
         for probe_mode in (MODE_ACTIVE, MODE_SHADOW):
-            probe_clock = _TickAndAdvanceClock(100.0, 0.0)
             mode_dispatches: List[Tuple[str, float]] = []
+            if probe_mode == MODE_ACTIVE:
+                probe_clock: Any = StepClock(100.0, step_on_read=0.0)
+                probe_client: Any = ActionRoutedFastEvaluator(
+                    model="kev-4b",
+                    step_clock=probe_clock,
+                    advance_on_primitive={"choice": 1.01},
+                )
+            else:
+                probe_clock = _TickAndAdvanceClock(100.0, 0.0)
 
-            def _record_choice_overrun(
-                prim: str,
-                _aid: str,
-                clk: _TickAndAdvanceClock = probe_clock,
-                log: List[Tuple[str, float]] = mode_dispatches,
-            ) -> None:
-                log.append((prim, round(clk(), 6)))
-                if prim == "choice":
-                    clk.advance(1.01)
+                def _record_choice_overrun(
+                    prim: str,
+                    _aid: str,
+                    clk: _TickAndAdvanceClock = probe_clock,
+                    log: List[Tuple[str, float]] = mode_dispatches,
+                ) -> None:
+                    log.append((prim, round(clk(), 6)))
+                    if prim == "choice":
+                        clk.advance(1.01)
 
-            probe_client = _ActionRoutedClient(
-                model="kev-4b",
-                on_call=_record_choice_overrun,
+                probe_client = _ActionRoutedClient(
+                    model="kev-4b",
+                    on_call=_record_choice_overrun,
+                )
+            probe_cfg = _make_config(
+                mode=probe_mode,
+                max_iterations=1,
+                ucb1_c=0.0,
+                top_k=2,
+                per_round_ms=1500,
+                full_run_max_seconds=1.0,
             )
             DecisionEngine(
-                _make_config(
-                    mode=probe_mode,
-                    max_iterations=1,
-                    ucb1_c=0.0,
-                    top_k=2,
-                    per_round_ms=1500,
-                    full_run_max_seconds=1.0,
-                ),
+                probe_cfg,
                 ScriptedPolicyGenerator(default_candidates=two_cands),
                 RecordingFinalExecutor(),
                 system1_client=probe_client,
                 env={ROLLBACK_ENV_VAR: "1"},
                 clock=probe_clock,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(probe_cfg),
             ).run("verify migration schema safety", tree_id=f"tree-r4-probe-{probe_mode}")
+            if probe_mode == MODE_ACTIVE:
+                mode_dispatches = list(probe_client.dispatch_log)
             probe_dispatches_by_mode[probe_mode] = mode_dispatches
             late_count = sum(1 for _, ts in mode_dispatches if ts >= 101.0)
             self.assertEqual(late_count, 0)
@@ -1592,40 +1642,49 @@ class DecisionEngineTests(unittest.TestCase):
                     for advance_6d in (1.01, 1.00):
                         dispatches_6d_by_mode: Dict[str, List[Tuple[str, float]]] = {}
                         for mode_6d in (MODE_ACTIVE, MODE_SHADOW):
-                            clk_6d = _TickAndAdvanceClock(100.0, tick_step_6d)
                             expected_deadline_6d = 100.0 + tick_step_6d + 1.0
                             log_6d: List[Tuple[str, float]] = []
+                            if mode_6d == MODE_ACTIVE:
+                                clk_6d: Any = StepClock(100.0, step_on_read=tick_step_6d)
+                                client_6d: Any = ActionRoutedFastEvaluator(
+                                    model="kev-4b",
+                                    step_clock=clk_6d,
+                                )
+                            else:
+                                clk_6d = _TickAndAdvanceClock(100.0, tick_step_6d)
+
+                                def _record_any_dispatch(
+                                    prim: str,
+                                    _aid: str,
+                                    clk: _TickAndAdvanceClock = clk_6d,
+                                    log: List[Tuple[str, float]] = log_6d,
+                                ) -> None:
+                                    log.append((prim, round(clk(), 6)))
+
+                                client_6d = _ActionRoutedClient(
+                                    model="kev-4b",
+                                    on_call=_record_any_dispatch,
+                                )
 
                             def _hook_overrun_before_choice(
                                 stage: str,
                                 _node_id: str,
-                                clk: _TickAndAdvanceClock = clk_6d,
+                                clk: Any = clk_6d,
                                 delta: float = advance_6d,
                             ) -> None:
                                 if stage == "choice":
                                     clk.advance(delta)
 
-                            def _record_any_dispatch(
-                                prim: str,
-                                _aid: str,
-                                clk: _TickAndAdvanceClock = clk_6d,
-                                log: List[Tuple[str, float]] = log_6d,
-                            ) -> None:
-                                log.append((prim, round(clk(), 6)))
-
-                            client_6d = _ActionRoutedClient(
-                                model="kev-4b",
-                                on_call=_record_any_dispatch,
+                            cfg_6d = _make_config(
+                                mode=mode_6d,
+                                max_iterations=rounds_6d,
+                                ucb1_c=0.0,
+                                top_k=2,
+                                per_round_ms=1500,
+                                full_run_max_seconds=1.0,
                             )
                             eng_6d = DecisionEngine(
-                                _make_config(
-                                    mode=mode_6d,
-                                    max_iterations=rounds_6d,
-                                    ucb1_c=0.0,
-                                    top_k=2,
-                                    per_round_ms=1500,
-                                    full_run_max_seconds=1.0,
-                                ),
+                                cfg_6d,
                                 ScriptedPolicyGenerator(default_candidates=cands_6d),
                                 RecordingFinalExecutor(),
                                 system1_client=client_6d,
@@ -1633,6 +1692,7 @@ class DecisionEngineTests(unittest.TestCase):
                                 clock=clk_6d,
                                 pre_acquire_hook=_hook_overrun_before_choice,
                                 schema_dir=SCHEMAS_DIR,
+                                **_active_gate_kwargs(cfg_6d),
                             )
                             eng_6d.run(
                                 "verify migration schema safety",
@@ -1641,6 +1701,8 @@ class DecisionEngineTests(unittest.TestCase):
                                     f"-r{rounds_6d}-c{idx_cands_6d}-{advance_6d}"
                                 ),
                             )
+                            if mode_6d == MODE_ACTIVE:
+                                log_6d = list(client_6d.dispatch_log)
                             dispatches_6d_by_mode[mode_6d] = log_6d
                             late_6d = sum(
                                 1
@@ -1824,7 +1886,7 @@ class DecisionEngineTests(unittest.TestCase):
             max_effect_seconds=5.0,
         )
         env_map: Dict[str, str] = {ROLLBACK_ENV_VAR: "1"}
-        client = _ActionRoutedClient(
+        client = ActionRoutedFastEvaluator(
             model="kev-4b",
             choice_weights={"r1_a": 0.6, "r1_b": 0.3, "r1_c": 0.1},
             score_by_action={"r1_a": 8.2, "r1_b": 5.5},
@@ -1861,13 +1923,14 @@ class DecisionEngineTests(unittest.TestCase):
             system1_client=client,
             env=env_map,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         result = engine.run("Resilient search with live rollback", tree_id="tree-s09-5")
         effect_elapsed = time.monotonic() - timing_state["flip_ts"]
 
         # Also verify fail-closed behavior when env carries an invalid string from the start.
         bad_env = {ROLLBACK_ENV_VAR: "false"}
-        bad_client = _ActionRoutedClient(model="kev-4b")
+        bad_client = ActionRoutedFastEvaluator(model="kev-4b")
         bad_gen = ScriptedPolicyGenerator(
             default_candidates=(
                 Candidate("only_a", "fallback candidate a"),
@@ -1882,6 +1945,7 @@ class DecisionEngineTests(unittest.TestCase):
             system1_client=bad_client,
             env=bad_env,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         bad_result = bad_engine.run("Fail-closed invalid env check", tree_id="tree-s09-5-bad")
 
@@ -1903,7 +1967,8 @@ class DecisionEngineTests(unittest.TestCase):
 
         # Verify custom duck-typed system1_adapter (without _client or timeout kwarg) is also fenced by System1CallCounter.
         class _DuckAdapterNoTimeout:
-            def __init__(self) -> None:
+            def __init__(self, *, model_id: str) -> None:
+                self.model_id = model_id
                 self.calls = 0
 
             def choice(
@@ -1947,10 +2012,11 @@ class DecisionEngineTests(unittest.TestCase):
                     source="system1",
                 )
 
+        duck_cfg = _make_config(mode=MODE_SHADOW)
         duck_env: Dict[str, str] = {ROLLBACK_ENV_VAR: "0"}
-        duck_adapter = _DuckAdapterNoTimeout()
+        duck_adapter = _DuckAdapterNoTimeout(model_id=duck_cfg.system1.model_id)
         duck_res = DecisionEngine(
-            cfg,
+            duck_cfg,
             ScriptedPolicyGenerator(
                 default_candidates=(
                     Candidate("duck_a", "duck step a"),
@@ -1966,6 +2032,54 @@ class DecisionEngineTests(unittest.TestCase):
         self.assertEqual(duck_res.effective_mode, MODE_L2_ONLY)
         self.assertEqual(duck_res.system1_calls_after_rollback, 0)
         self.assertEqual(duck_adapter.calls, 0)
+
+        # (i) Custom duck adapter in MODE_ACTIVE must be rejected fail-closed by active gate with 0 calls.
+        active_duck_adapter = _DuckAdapterNoTimeout(model_id=cfg.system1.model_id)
+        with self.assertRaises(ContractViolation) as ctx_active_duck:
+            DecisionEngine(
+                cfg,
+                ScriptedPolicyGenerator(
+                    default_candidates=(
+                        Candidate("duck_a", "duck step a"),
+                        Candidate("duck_b", "duck step b"),
+                    )
+                ),
+                RecordingFinalExecutor(),
+                system1_adapter=active_duck_adapter,  # type: ignore[arg-type]
+                env={ROLLBACK_ENV_VAR: "1"},
+                schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(cfg),
+            )
+        self.assertIn(
+            "unverified_custom_system1_adapter", str(ctx_active_duck.exception)
+        )
+        self.assertEqual(active_duck_adapter.calls, 0)
+
+        # (ii) Concrete System1Adapter in MODE_ACTIVE under KEVH_L1_ENABLED=0 rolls back to l2_only with 0 underlying calls.
+        rb_adapter_client = FakeFastEvaluator(model=cfg.system1.model_id)
+        rb_adapter = System1Adapter(
+            rb_adapter_client,
+            model_id=cfg.system1.model_id,
+            schema_dir=SCHEMAS_DIR,
+        )
+        rb_adapter_res = DecisionEngine(
+            cfg,
+            ScriptedPolicyGenerator(
+                default_candidates=(
+                    Candidate("rb_a", "rollback step a"),
+                    Candidate("rb_b", "rollback step b"),
+                )
+            ),
+            RecordingFinalExecutor(),
+            system1_adapter=rb_adapter,
+            env={ROLLBACK_ENV_VAR: "0"},
+            schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
+        ).run("Concrete adapter rollback guard", tree_id="tree-s09-5-adapter-rb")
+        self.assertTrue(rb_adapter_res.rollback_triggered)
+        self.assertEqual(rb_adapter_res.effective_mode, MODE_L2_ONLY)
+        self.assertEqual(rb_adapter_res.system1_calls_after_rollback, 0)
+        self.assertEqual(len(rb_adapter_client.calls), 0)
 
 
 if __name__ == "__main__":

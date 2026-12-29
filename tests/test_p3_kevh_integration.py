@@ -19,8 +19,9 @@ if str(REPO_ROOT) not in sys.path:
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from mcts_engine.active_gate import RuntimeVersionTuple, compute_config_fingerprint
 from mcts_engine.config import EngineConfig, load_config
-from mcts_engine.engine import DecisionEngine
+from mcts_engine.engine import ActionRoutedFastEvaluator, DecisionEngine
 from mcts_engine.errors import ContractViolation
 from mcts_engine.generators import (
     DeadlineRecordingFinalExecutor,
@@ -141,6 +142,44 @@ def _make_engine_config(mode: str, *, max_iterations: int = 1) -> EngineConfig:
         },
     }
     return load_config(raw, schema_dir=SCHEMAS_DIR)
+
+
+def _active_gate_kwargs(
+    cfg: EngineConfig,
+    *,
+    dataset_fingerprint: str = "ds-kevh-int-v1",
+) -> Dict[str, Any]:
+    vt = RuntimeVersionTuple(
+        model_version=cfg.system1.model_id,
+        config_fingerprint=compute_config_fingerprint(cfg),
+        dataset_fingerprint=dataset_fingerprint,
+    )
+    return {
+        "promotion_report": {
+            "schema_version": 1,
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "sample_count": 20,
+            "ece": 0.02,
+            "abstain_rate": 0.10,
+            "abstain_count": 2,
+            "abstain_denominator": 20,
+            "post_fallback_calls": 0,
+            "human_approved": True,
+            "can_promote": True,
+            "recommendation": "promote",
+        },
+        "approval_record": {
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "approved": True,
+            "approved_by": "test-reviewer",
+            "approval_ref": "APR-TEST-KEVH-001",
+        },
+        "runtime_version_tuple": vt,
+    }
 
 
 class _CountingSystem1Client:
@@ -295,15 +334,21 @@ class KevhIntegrationTests(unittest.TestCase):
         policy_gen = HttpPolicyGenerator(gateway)
         final_exec = HttpFinalExecutor(gateway)
 
-        active_s1 = _CountingSystem1Client()
+        active_s1 = ActionRoutedFastEvaluator(
+            model="kev-4b",
+            default_noul=(0.95, 0.98),
+            default_score=7.5,
+        )
         shadow_s1 = _CountingSystem1Client()
 
+        active_cfg = _make_engine_config(MODE_ACTIVE, max_iterations=1)
         active_engine = DecisionEngine(
-            _make_engine_config(MODE_ACTIVE, max_iterations=1),
+            active_cfg,
             policy_gen,
             final_exec,
             system1_client=active_s1,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(active_cfg),
         )
         shadow_engine = DecisionEngine(
             _make_engine_config(MODE_SHADOW, max_iterations=1),
@@ -422,15 +467,21 @@ class KevhIntegrationTests(unittest.TestCase):
             )
         )
         final_exec = DeadlineRecordingFinalExecutor()
-        active_s1 = _CountingSystem1Client()
+        active_s1 = ActionRoutedFastEvaluator(
+            model="kev-4b",
+            default_noul=(0.95, 0.98),
+            default_score=7.5,
+        )
         shadow_s1 = _CountingSystem1Client()
 
+        active_cfg = _make_engine_config(MODE_ACTIVE, max_iterations=1)
         active_engine = DecisionEngine(
-            _make_engine_config(MODE_ACTIVE, max_iterations=1),
+            active_cfg,
             policy_gen,
             final_exec,
             system1_client=active_s1,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(active_cfg),
         )
         shadow_engine = DecisionEngine(
             _make_engine_config(MODE_SHADOW, max_iterations=1),

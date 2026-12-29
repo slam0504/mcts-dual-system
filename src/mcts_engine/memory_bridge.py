@@ -27,6 +27,16 @@ FORBIDDEN_WRITE_TOKENS = frozenset(
 )
 ALLOWED_RAG_SUBCOMMANDS = frozenset({"explorer", "planner"})
 ALLOWED_AC_SUBCOMMANDS = frozenset({"explorer", "planner"})
+REQUIRED_CONSTRAINT_FIELDS = ("status", "presentation", "verification_state")
+ALLOWED_VERIFICATION_STATES = frozenset({"verified", "not-applicable"})
+_RAG_META_FIELDS = (
+    "project",
+    "doc_id",
+    "status",
+    "presentation",
+    "verification_state",
+    "superseded_by",
+)
 
 _PATH_SPLIT_RE = re.compile(r"[/\\]+")
 _FORBIDDEN_AC_ROOT_CHARS = frozenset({os.pathsep, ":", ";", "\x00"})
@@ -44,6 +54,24 @@ _SENSITIVE_ENV_NAME_RE = re.compile(
 )
 _INLINE_CRED_RE = re.compile(
     r"(?i)\bBearer\s+[A-Za-z0-9_.\-+/=]{6,}"
+)
+_PATH_PREFIX_BOUNDARY = r"(?:^|(?<=[\s'\"`(=:,;\[{<]))"
+_PATH_SEGMENT_TAIL = r"(?:[^\s'\"`()\[\]{}<>:;,.]|\.(?=[^\s'\"`()\[\]{}<>:;,]))"
+_WIN_DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:[\\/]")
+_POSIX_ABS_PATH_RE = re.compile(
+    rf"{_PATH_PREFIX_BOUNDARY}/(?!/){_PATH_SEGMENT_TAIL}+"
+)
+_HOME_ABS_PATH_RE = re.compile(
+    rf"{_PATH_PREFIX_BOUNDARY}~[\\/]{_PATH_SEGMENT_TAIL}+"
+)
+_WINDOWS_ABS_PATH_RE = re.compile(
+    rf"(?<![A-Za-z0-9_.\-])[A-Za-z]:[\\/]{_PATH_SEGMENT_TAIL}*"
+)
+_WINDOWS_UNC_PATH_RE = re.compile(
+    rf"{_PATH_PREFIX_BOUNDARY}\\\\[^\s'\"`()\[\]{{}}<>\\/:;,]+\\{_PATH_SEGMENT_TAIL}+"
+)
+_REDACTED_PATH_TAIL_RE = re.compile(
+    rf"<path>(?:[\\/]{_PATH_SEGMENT_TAIL}*)+"
 )
 
 RunnerFn = Callable[..., subprocess.CompletedProcess]
@@ -107,7 +135,7 @@ class MemoryConfig:
     require_memory: bool = False
     rag_enabled: bool = False
     ac_enabled: bool = False
-    rag_subcommand: str = "explorer"
+    rag_subcommand: str = "planner"
     ac_subcommand: str = "explorer"
 
     def __post_init__(self) -> None:
@@ -236,6 +264,11 @@ class MemoryLoadResult:
 
     def to_summary(self) -> Dict[str, Any]:
         """Return a JSON-serializable summary suitable for CLI memory_context."""
+        ac_count = (
+            sum(1 for item in self.snippets if item.layer == MemoryLayer.AC)
+            if self.snippets
+            else len(self.retrieved_data)
+        )
         return {
             "order": list(self.order),
             "rag": {
@@ -244,7 +277,7 @@ class MemoryLoadResult:
             },
             "ac": {
                 "status": self.ac_status,
-                "count": len(self.retrieved_data),
+                "count": ac_count,
             },
             "count": {
                 "constraints": len(self.constraints),
@@ -464,19 +497,126 @@ def _collect_sensitive_values(environ: Mapping[str, str]) -> Tuple[str, ...]:
     return tuple(values)
 
 
-def _redact_warning_text(text: str, secrets: Sequence[str]) -> str:
+def _is_absolute_path_value(value: str) -> bool:
+    if not value.strip("/\\"):
+        return False
+    if value.startswith("/") or value.startswith("\\\\"):
+        return True
+    if (value.startswith("~/") or value.startswith("~\\")) and len(value) > 2:
+        return True
+    return bool(_WIN_DRIVE_PREFIX_RE.match(value)) and len(value) > 3
+
+
+def _collect_config_paths(config: MemoryConfig) -> Tuple[str, ...]:
+    candidates: set[str] = set()
+    for field_name in _MEMORY_PATH_FIELDS:
+        raw = getattr(config, field_name)
+        if not isinstance(raw, str):
+            continue
+        cleaned = raw.strip()
+        if not cleaned or not _is_absolute_path_value(cleaned):
+            continue
+        variants = [cleaned]
+        trimmed = cleaned.rstrip("/\\")
+        if trimmed and _is_absolute_path_value(trimmed):
+            variants.append(trimmed)
+        if "\\" in cleaned:
+            fwd = cleaned.replace("\\", "/")
+            variants.append(fwd)
+            fwd_trimmed = fwd.rstrip("/")
+            if fwd_trimmed and _is_absolute_path_value(fwd_trimmed):
+                variants.append(fwd_trimmed)
+        candidates.update(variants)
+    return tuple(sorted(candidates, key=len, reverse=True))
+
+
+def _redact_warning_text(
+    text: str,
+    secrets: Sequence[str],
+    config_paths: Sequence[str] = (),
+) -> str:
     redacted = _INLINE_CRED_RE.sub("Bearer [REDACTED]", text)
+    for path_val in config_paths:
+        if path_val:
+            redacted = redacted.replace(path_val, "<path>")
+    redacted = _REDACTED_PATH_TAIL_RE.sub("<path>", redacted)
+    redacted = _WINDOWS_ABS_PATH_RE.sub("<path>", redacted)
+    redacted = _WINDOWS_UNC_PATH_RE.sub("<path>", redacted)
+    redacted = _HOME_ABS_PATH_RE.sub("<path>", redacted)
+    redacted = _POSIX_ABS_PATH_RE.sub("<path>", redacted)
     for sec in secrets:
         if sec:
             redacted = redacted.replace(sec, "[REDACTED]")
     return redacted
 
 
-def _format_snippet_item(item: Any) -> Optional[str]:
+def evaluate_constraint_eligibility(item: Any) -> Tuple[bool, Optional[str]]:
+    """Return (eligible, reason) for a planner constraint candidate without default-filling.
+
+    Requires explicit status == 'approved', presentation == 'active',
+    verification_state in ('verified', 'not-applicable'), and no superseded_by.
+    """
+    if not isinstance(item, Mapping):
+        return False, "missing_fields:status,presentation,verification_state"
+
+    missing: List[str] = []
+    invalid: List[str] = []
+    for field_name in REQUIRED_CONSTRAINT_FIELDS:
+        if field_name not in item or item[field_name] is None:
+            missing.append(field_name)
+        elif not isinstance(item[field_name], str):
+            invalid.append(field_name)
+        elif not item[field_name].strip():
+            missing.append(field_name)
+
+    if missing:
+        return False, f"missing_fields:{','.join(missing)}"
+    if invalid:
+        return False, f"invalid_fields:{','.join(invalid)}"
+
+    superseded_by = item.get("superseded_by")
+    if superseded_by is not None:
+        if isinstance(superseded_by, str):
+            if superseded_by.strip():
+                return False, "superseded"
+        elif isinstance(superseded_by, (list, tuple, set, frozenset)):
+            if len(superseded_by) > 0:
+                return False, "superseded"
+        else:
+            return False, "superseded"
+
+    status = item["status"]
+    presentation = item["presentation"]
+    ver_state = item["verification_state"]
+
+    if status == "superseded" or presentation == "superseded":
+        return False, "superseded"
+    if status != "approved" or presentation != "active":
+        return False, "not_approved"
+    if ver_state not in ALLOWED_VERIFICATION_STATES:
+        return False, "verification_failed"
+    return True, None
+
+
+def _json_safe_meta_value(value: Any) -> Any:
+    if value is None or isinstance(value, (str, int, bool)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else str(value)
+    if isinstance(value, (list, tuple)):
+        return [_json_safe_meta_value(v) for v in value]
+    if isinstance(value, (set, frozenset)):
+        return sorted((_json_safe_meta_value(v) for v in value), key=str)
+    if isinstance(value, Mapping):
+        return {str(k): _json_safe_meta_value(v) for k, v in value.items()}
+    return str(value)
+
+
+def _format_snippet_item(item: Any, *, include_project: bool = False) -> Optional[str]:
     if isinstance(item, str):
         cleaned = " ".join(item.split())
         return cleaned if cleaned else None
-    if isinstance(item, dict):
+    if isinstance(item, Mapping):
         title_parts: List[str] = []
         for label_key in (
             "id",
@@ -492,6 +632,11 @@ def _format_snippet_item(item: Any) -> Optional[str]:
             if isinstance(val, str) and val.strip():
                 title_parts.append(val.strip())
                 break
+        project_prefix = ""
+        if include_project:
+            raw_project = item.get("project")
+            if isinstance(raw_project, str) and raw_project.strip():
+                project_prefix = raw_project.strip()
         body_text = None
         for body_key in (
             "constraint",
@@ -507,40 +652,98 @@ def _format_snippet_item(item: Any) -> Optional[str]:
             if isinstance(val, str) and val.strip():
                 body_text = " ".join(val.split())
                 break
-        if body_text and title_parts:
-            return f"[{title_parts[0]}] {body_text}"
+        label = (
+            f"{project_prefix}:{title_parts[0]}"
+            if project_prefix and title_parts
+            else (title_parts[0] if title_parts else project_prefix)
+        )
+        if body_text and label:
+            return f"[{label}] {body_text}"
         if body_text:
             return body_text
-        if title_parts:
-            return title_parts[0]
-        serialized = json.dumps(item, ensure_ascii=False, sort_keys=True)
+        if label:
+            return label
+        serialized = json.dumps(dict(item), ensure_ascii=False, sort_keys=True)
         return serialized if serialized != "{}" else None
     return None
+
+
+def _format_rag_retrieved_item(
+    item: Any,
+    *,
+    source_section: str,
+    reason: str,
+) -> str:
+    meta: Dict[str, Any] = {
+        "source": source_section,
+        "reason": reason,
+    }
+    if isinstance(item, Mapping):
+        for field_name in _RAG_META_FIELDS:
+            meta[field_name] = (
+                _json_safe_meta_value(item[field_name])
+                if field_name in item
+                else None
+            )
+        text = _format_snippet_item(item, include_project=True)
+    else:
+        for field_name in _RAG_META_FIELDS:
+            meta[field_name] = None
+        text = _format_snippet_item(item)
+    meta_json = json.dumps(meta, ensure_ascii=False, sort_keys=True, allow_nan=False)
+    return f"{text} | meta={meta_json}" if text else f"meta={meta_json}"
+
+
+def _extract_payload_object(stdout_text: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    try:
+        data = json.loads(stdout_text)
+    except (json.JSONDecodeError, ValueError) as exc:
+        return None, f"invalid JSON output ({exc})"
+    if not isinstance(data, dict):
+        return None, "output root must be a JSON object"
+    if data.get("ok") is not True:
+        err = data.get("error") or data.get("message") or "ok is false"
+        return None, f"query failed: {err}"
+    payload = data.get("payload")
+    if not isinstance(payload, dict):
+        return None, "missing or invalid payload object"
+    return payload, None
+
+
+def _read_payload_list(
+    payload: Mapping[str, Any],
+    key: str,
+) -> Tuple[List[Any], Optional[str]]:
+    if key not in payload or payload[key] is None:
+        return [], None
+    raw_list = payload[key]
+    if not isinstance(raw_list, list):
+        return [], f"payload.{key} must be a list"
+    return raw_list, None
+
+
+def _explicit_reason_or(item: Any, fallback: str) -> str:
+    if isinstance(item, Mapping):
+        raw_reason = item.get("reason")
+        if isinstance(raw_reason, str) and raw_reason.strip():
+            return raw_reason.strip()
+    return fallback
 
 
 def _parse_layer_stdout(
     stdout_text: str,
     list_keys: Sequence[str],
 ) -> Tuple[Tuple[str, ...], Optional[str]]:
-    try:
-        data = json.loads(stdout_text)
-    except (json.JSONDecodeError, ValueError) as exc:
-        return (), f"invalid JSON output ({exc})"
-    if not isinstance(data, dict):
-        return (), "output root must be a JSON object"
-    if data.get("ok") is not True:
-        err = data.get("error") or data.get("message") or "ok is false"
-        return (), f"query failed: {err}"
-    payload = data.get("payload")
-    if not isinstance(payload, dict):
-        return (), "missing or invalid payload object"
+    payload, err = _extract_payload_object(stdout_text)
+    if err is not None or payload is None:
+        return (), err
 
     raw_items: List[Any] = []
     for key in list_keys:
-        if key in payload and payload[key] is not None:
-            if not isinstance(payload[key], list):
-                return (), f"payload.{key} must be a list"
-            raw_items.extend(payload[key])
+        items, list_err = _read_payload_list(payload, key)
+        if list_err is not None:
+            return (), list_err
+        raw_items.extend(items)
 
     formatted: List[str] = []
     for item in raw_items:
@@ -550,8 +753,81 @@ def _parse_layer_stdout(
     return tuple(formatted), None
 
 
-def _parse_rag_stdout(stdout_text: str) -> Tuple[Tuple[str, ...], Optional[str]]:
-    return _parse_layer_stdout(stdout_text, ("constraints", "hits"))
+def _parse_rag_stdout(
+    stdout_text: str,
+    *,
+    subcommand: str = "planner",
+) -> Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], Optional[str]]:
+    if subcommand not in ALLOWED_RAG_SUBCOMMANDS:
+        return ((), ()), f"disallowed RAG subcommand: {subcommand!r}"
+    payload, err = _extract_payload_object(stdout_text)
+    if err is not None or payload is None:
+        return ((), ()), err
+
+    constraints_raw, c_err = _read_payload_list(payload, "constraints")
+    if c_err is not None:
+        return ((), ()), c_err
+    excluded_raw, e_err = _read_payload_list(payload, "excluded")
+    if e_err is not None:
+        return ((), ()), e_err
+    hits_raw, h_err = _read_payload_list(payload, "hits")
+    if h_err is not None:
+        return ((), ()), h_err
+
+    constraints_out: List[str] = []
+    retrieved_out: List[str] = []
+
+    if subcommand == "planner":
+        for item in constraints_raw:
+            eligible, reason = evaluate_constraint_eligibility(item)
+            if eligible:
+                text = _format_snippet_item(item, include_project=True)
+                if text:
+                    constraints_out.append(text)
+            else:
+                retrieved_out.append(
+                    _format_rag_retrieved_item(
+                        item,
+                        source_section="planner.constraints",
+                        reason=reason or "ineligible",
+                    )
+                )
+        for item in excluded_raw:
+            eligible, eval_reason = evaluate_constraint_eligibility(item)
+            fallback_reason = (
+                eval_reason if (not eligible and eval_reason) else "excluded"
+            )
+            retrieved_out.append(
+                _format_rag_retrieved_item(
+                    item,
+                    source_section="planner.excluded",
+                    reason=_explicit_reason_or(item, fallback_reason),
+                )
+            )
+        for item in hits_raw:
+            retrieved_out.append(
+                _format_rag_retrieved_item(
+                    item,
+                    source_section="planner.hits",
+                    reason=_explicit_reason_or(item, "unverified_hit"),
+                )
+            )
+    else:
+        for key, raw_items in (
+            ("hits", hits_raw),
+            ("constraints", constraints_raw),
+            ("excluded", excluded_raw),
+        ):
+            for item in raw_items:
+                retrieved_out.append(
+                    _format_rag_retrieved_item(
+                        item,
+                        source_section=f"explorer.{key}",
+                        reason=_explicit_reason_or(item, "explorer_mode"),
+                    )
+                )
+
+    return (tuple(constraints_out), tuple(retrieved_out)), None
 
 
 def _parse_ac_stdout(stdout_text: str) -> Tuple[Tuple[str, ...], Optional[str]]:
@@ -603,6 +879,16 @@ def _build_ac_subprocess_env(
     return sub_env
 
 
+def _deidentify_missing_path(filename: Any) -> Optional[str]:
+    """Strip directory prefixes from missing-file paths so local paths are never leaked."""
+    if not isinstance(filename, str) or not filename.strip():
+        return None
+    raw = filename.strip()
+    if "/" not in raw and "\\" not in raw:
+        return raw
+    return Path(raw.replace("\\", "/")).name or "file not found"
+
+
 def _run_layer(
     layer: MemoryLayer,
     argv: Tuple[str, ...],
@@ -611,9 +897,10 @@ def _run_layer(
     runner: RunnerFn,
     sub_env: Mapping[str, str],
     cwd: Optional[str],
-    parser_fn: Callable[[str], Tuple[Tuple[str, ...], Optional[str]]],
+    parser_fn: Callable[[str], Tuple[Any, Optional[str]]],
     secrets: Sequence[str],
-) -> Tuple[Tuple[str, ...], Optional[str]]:
+    config_paths: Sequence[str] = (),
+) -> Tuple[Any, Optional[str]]:
     validated_argv = validate_readonly_argv(argv)
     if cwd is not None and _has_parent_traversal(cwd):
         raise ContractViolation("path traversal '..' is forbidden in memory cwd")
@@ -625,35 +912,47 @@ def _run_layer(
             cwd=cwd,
         )
     except subprocess.TimeoutExpired:
-        return (), _redact_warning_text(
-            f"{layer.value} degraded: timed out after {timeout}s", secrets
+        return None, _redact_warning_text(
+            f"{layer.value} degraded: timed out after {timeout}s",
+            secrets,
+            config_paths=config_paths,
         )
     except FileNotFoundError as exc:
-        detail = exc.filename or exc.strerror or "file not found"
-        return (), _redact_warning_text(
+        detail = (
+            _deidentify_missing_path(exc.filename)
+            or exc.strerror
+            or "file not found"
+        )
+        return None, _redact_warning_text(
             f"{layer.value} degraded: missing executable or script ({detail})",
             secrets,
+            config_paths=config_paths,
         )
     except OSError as exc:
         detail = exc.strerror or type(exc).__name__
-        return (), _redact_warning_text(
-            f"{layer.value} degraded: execution failed ({detail})", secrets
+        return None, _redact_warning_text(
+            f"{layer.value} degraded: execution failed ({detail})",
+            secrets,
+            config_paths=config_paths,
         )
 
     if proc.returncode != 0:
         err_tail = (proc.stderr or proc.stdout or "").strip().splitlines()
         detail = err_tail[-1] if err_tail else f"exit code {proc.returncode}"
-        return (), _redact_warning_text(
+        return None, _redact_warning_text(
             f"{layer.value} degraded: exit code {proc.returncode} ({detail})",
             secrets,
+            config_paths=config_paths,
         )
 
-    items, parse_err = parser_fn(proc.stdout or "")
+    parsed, parse_err = parser_fn(proc.stdout or "")
     if parse_err is not None:
-        return (), _redact_warning_text(
-            f"{layer.value} degraded: {parse_err}", secrets
+        return None, _redact_warning_text(
+            f"{layer.value} degraded: {parse_err}",
+            secrets,
+            config_paths=config_paths,
         )
-    return items, None
+    return parsed, None
 
 
 def load_dual_memory(
@@ -673,6 +972,7 @@ def load_dual_memory(
 
     base_env: Mapping[str, str] = os.environ if environ is None else environ
     secrets = _collect_sensitive_values(base_env)
+    config_paths = _collect_config_paths(config)
     active_runner: RunnerFn = (
         _default_subprocess_runner if runner is None else runner
     )
@@ -681,7 +981,8 @@ def load_dual_memory(
     warnings: List[str] = []
     snippets: List[MemorySnippet] = []
     constraints: Tuple[str, ...] = ()
-    retrieved_data: Tuple[str, ...] = ()
+    rag_retrieved: Tuple[str, ...] = ()
+    ac_retrieved: Tuple[str, ...] = ()
     rag_status = "disabled"
     ac_status = "disabled"
 
@@ -691,15 +992,18 @@ def load_dual_memory(
         rag_argv = build_rag_argv(config, query)
         rag_env = dict(base_env)
         rag_env["PYTHONDONTWRITEBYTECODE"] = "1"
-        rag_items, rag_warn = _run_layer(
+        rag_parsed, rag_warn = _run_layer(
             MemoryLayer.RAG,
             rag_argv,
             timeout=config.timeout,
             runner=active_runner,
             sub_env=rag_env,
             cwd=None,
-            parser_fn=_parse_rag_stdout,
+            parser_fn=lambda text: _parse_rag_stdout(
+                text, subcommand=config.rag_subcommand
+            ),
             secrets=secrets,
+            config_paths=config_paths,
         )
         if rag_warn is not None:
             if config.require_memory:
@@ -707,34 +1011,52 @@ def load_dual_memory(
             warnings.append(rag_warn)
             rag_status = "degraded"
         else:
-            constraints = rag_items
+            constraints, rag_retrieved = rag_parsed
             rag_status = "ok"
             snippets.extend(
                 MemorySnippet(layer=MemoryLayer.RAG, text=item, source="rag")
-                for item in rag_items
+                for item in constraints
+            )
+            snippets.extend(
+                MemorySnippet(layer=MemoryLayer.RAG, text=item, source="rag")
+                for item in rag_retrieved
             )
 
     if config.ac_enabled:
         order.append(MemoryLayer.AC.value)
         ac_argv = build_ac_argv(config, query)
         ac_env = _build_ac_subprocess_env(config, base_env)
-        ac_items, ac_warn = _run_layer(
-            MemoryLayer.AC,
-            ac_argv,
-            timeout=config.timeout,
-            runner=active_runner,
-            sub_env=ac_env,
-            cwd=config.ac_cwd,
-            parser_fn=_parse_ac_stdout,
-            secrets=secrets,
+        ac_cli_path = (
+            Path(config.ac_root) / "src" / "agent_context" / "cli.py"
+            if runner is None and config.ac_root is not None
+            else None
         )
+        if ac_cli_path is not None and not ac_cli_path.is_file():
+            ac_items = None
+            ac_warn = _redact_warning_text(
+                f"{MemoryLayer.AC.value} degraded: missing executable or script (src/agent_context/cli.py)",
+                secrets,
+                config_paths=config_paths,
+            )
+        else:
+            ac_items, ac_warn = _run_layer(
+                MemoryLayer.AC,
+                ac_argv,
+                timeout=config.timeout,
+                runner=active_runner,
+                sub_env=ac_env,
+                cwd=config.ac_cwd,
+                parser_fn=_parse_ac_stdout,
+                secrets=secrets,
+                config_paths=config_paths,
+            )
         if ac_warn is not None:
             if config.require_memory:
                 raise MemoryUnavailable(ac_warn)
             warnings.append(ac_warn)
             ac_status = "degraded"
         else:
-            retrieved_data = ac_items
+            ac_retrieved = ac_items
             ac_status = "ok"
             snippets.extend(
                 MemorySnippet(layer=MemoryLayer.AC, text=item, source="ac")
@@ -743,7 +1065,7 @@ def load_dual_memory(
 
     return MemoryLoadResult(
         constraints=constraints,
-        retrieved_data=retrieved_data,
+        retrieved_data=rag_retrieved + ac_retrieved,
         domain_rules=(),
         warnings=tuple(warnings),
         order=tuple(order),

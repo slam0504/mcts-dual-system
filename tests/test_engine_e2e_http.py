@@ -18,6 +18,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from mcts_engine import schema_check
+from mcts_engine.active_gate import RuntimeVersionTuple, compute_config_fingerprint
 from mcts_engine.adapter import System1Adapter
 from mcts_engine.config import EngineConfig, load_config
 from mcts_engine.engine import DecisionEngine
@@ -94,6 +95,44 @@ def _make_http_e2e_config(
         },
     }
     return load_config(raw, schema_dir=SCHEMAS_DIR)
+
+
+def _active_gate_kwargs(
+    cfg: EngineConfig,
+    *,
+    dataset_fingerprint: str = "ds-http-e2e-v1",
+) -> Dict[str, Any]:
+    vt = RuntimeVersionTuple(
+        model_version=cfg.system1.model_id,
+        config_fingerprint=compute_config_fingerprint(cfg),
+        dataset_fingerprint=dataset_fingerprint,
+    )
+    return {
+        "promotion_report": {
+            "schema_version": 1,
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "sample_count": 20,
+            "ece": 0.02,
+            "abstain_rate": 0.10,
+            "abstain_count": 2,
+            "abstain_denominator": 20,
+            "post_fallback_calls": 0,
+            "human_approved": True,
+            "can_promote": True,
+            "recommendation": "promote",
+        },
+        "approval_record": {
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "approved": True,
+            "approved_by": "test-reviewer",
+            "approval_ref": "APR-TEST-HTTP-001",
+        },
+        "runtime_version_tuple": vt,
+    }
 
 
 def _extract_action_from_http_state(state_text: str) -> str:
@@ -279,6 +318,7 @@ class EngineHttpE2ETests(unittest.TestCase):
                     trajectory_store=store,
                     env=env_map,
                     schema_dir=SCHEMAS_DIR,
+                    **_active_gate_kwargs(cfg),
                 )
                 result = engine.run(
                     "Execute end-to-end HTTP decision loop",
@@ -360,6 +400,7 @@ class EngineHttpE2ETests(unittest.TestCase):
                 RecordingFinalExecutor(),
                 system1_client=stall_transport,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(cfg_timeout),
             )
             t0 = time.monotonic()
             stall_result = stall_engine.run(
@@ -426,6 +467,7 @@ class EngineHttpE2ETests(unittest.TestCase):
                 env=env_rb,
                 pre_acquire_hook=_rollback_at_noul_fence,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(cfg_rb),
             )
             rb_result = rb_engine.run(
                 "verify rollback isolation",

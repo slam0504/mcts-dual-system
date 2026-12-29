@@ -65,7 +65,7 @@ def _write_rag_stub(
                 f"if {exit_code} != 0:",
                 "    sys.stderr.write('rag stub failure\\n')",
                 f"    sys.exit({exit_code})",
-                "print(json.dumps({'ok': True, 'payload': {'query': {'text': args.text}, 'constraints': [{'id': 'R1', 'constraint': 'RAG rule 1'}], 'excluded': [], 'warnings': []}}))",
+                "print(json.dumps({'role': args.cmd, 'ok': True, 'payload': {'query': {'text': args.text}, 'constraints': [{'id': 'R1', 'constraint': 'RAG rule 1', 'status': 'approved', 'presentation': 'active', 'verification_state': 'verified', 'superseded_by': []}], 'excluded': [], 'warnings': []}}))",
             ]
         )
         + "\n",
@@ -212,6 +212,16 @@ class MemoryBridgeSubprocessTests(unittest.TestCase):
             )
             with self.assertRaises(MemoryUnavailable):
                 load_dual_memory(cfg_strict, "Missing strict check", environ={})
+
+            cfg_strict_ac = MemoryConfig(
+                rag_enabled=False,
+                ac_enabled=True,
+                ac_root=str(missing_ac),
+                timeout=2.0,
+                require_memory=True,
+            )
+            with self.assertRaises(MemoryUnavailable):
+                load_dual_memory(cfg_strict_ac, "Missing AC strict check", environ={})
 
     # @bdd-scenario: @memory:fault-tolerance
     def test_real_subprocess_missing_rag_db_soft_degrades_and_fails_closed(self) -> None:

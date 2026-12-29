@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, TextIO, Tuple
 
 from mcts_engine import calibration, distill, overlay, shadow_store
+from mcts_engine.active_gate import RuntimeVersionTuple, compute_config_fingerprint
 from mcts_engine.config import (
     CalibrationGateConfig,
     EarlyStoppingConfig,
@@ -102,6 +103,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--promotion-report",
         default=None,
         help="Optional path to verified calibration promotion report JSON (required in active mode).",
+    )
+    run_parser.add_argument(
+        "--approval-record",
+        default=None,
+        help="Optional path to explicit human approval record JSON (required in active mode).",
+    )
+    run_parser.add_argument(
+        "--dataset-fingerprint",
+        default=None,
+        help="Optional dataset/calibration baseline fingerprint for active-mode version tuple check.",
     )
     run_parser.add_argument(
         "--system1",
@@ -571,20 +582,48 @@ def _collect_trajectory_paths(raw_inputs: Sequence[str]) -> List[Path]:
     return collected
 
 
+def _load_json_object_file(path_value: str, *, label: str) -> Dict[str, Any]:
+    """Safely read a regular non-symlink UTF-8 JSON object without leaking local paths."""
+    if not isinstance(path_value, str) or not path_value.strip():
+        raise ContractViolation(f"{label} path must not be empty")
+    try:
+        raw_text = calibration._read_regular_non_symlink_text(
+            path_value,
+            label=label,
+        )
+    except ContractViolation as exc:
+        detail = str(exc)
+        for safe_prefix in (
+            "symlink is forbidden",
+            f"{label} must be a regular file",
+            f"{label} changed to non-regular file",
+            f"{label} must not be empty",
+        ):
+            if detail.startswith(safe_prefix):
+                raise ContractViolation(detail) from None
+        if detail.startswith(f"{label} must be valid UTF-8"):
+            raise ContractViolation(f"{label} must be valid UTF-8") from None
+        raise ContractViolation(f"unable to read {label} safely") from None
+
+    try:
+        parsed = calibration._parse_strict_json(
+            raw_text,
+            source_label=label,
+        )
+    except ContractViolation as exc:
+        detail = str(exc)
+        if detail.startswith(f"duplicate JSON object key(s) in {label}"):
+            raise ContractViolation(f"duplicate JSON object key(s) in {label}") from None
+        raise ContractViolation(f"invalid JSON in {label}") from None
+
+    if not isinstance(parsed, dict):
+        raise ContractViolation(f"{label} must be a JSON object")
+    return parsed
+
+
 def _load_promotion_report(path_value: str) -> Dict[str, Any]:
     """Read and validate a calibration promotion report JSON object from disk."""
-    if not isinstance(path_value, str) or not path_value.strip():
-        raise ContractViolation("promotion_report path must not be empty")
-    raw_text = calibration._read_regular_non_symlink_text(
-        path_value,
-        label="promotion_report",
-    )
-    parsed = calibration._parse_strict_json(
-        raw_text,
-        source_label="promotion_report",
-    )
-    if not isinstance(parsed, dict):
-        raise ContractViolation("promotion_report must be a JSON object")
+    parsed = _load_json_object_file(path_value, label="promotion_report")
     if "report" in parsed and not any(
         key in parsed for key in ("ece", "human_approved", "sample_count")
     ):
@@ -593,6 +632,11 @@ def _load_promotion_report(path_value: str) -> Dict[str, Any]:
             raise ContractViolation("promotion_report.report must be a JSON object")
         return inner
     return parsed
+
+
+def _load_approval_record(path_value: str) -> Dict[str, Any]:
+    """Read and validate an explicit human approval record JSON object from disk."""
+    return _load_json_object_file(path_value, label="approval_record")
 
 
 def _handle_run(
@@ -618,6 +662,27 @@ def _handle_run(
     loaded_report: Optional[Dict[str, Any]] = None
     if args.promotion_report is not None:
         loaded_report = _load_promotion_report(args.promotion_report)
+
+    loaded_approval: Optional[Dict[str, Any]] = None
+    if args.approval_record is not None:
+        loaded_approval = _load_approval_record(args.approval_record)
+
+    runtime_version_tuple: Optional[RuntimeVersionTuple] = None
+    if args.dataset_fingerprint is not None:
+        if (
+            not isinstance(args.dataset_fingerprint, str)
+            or not args.dataset_fingerprint.strip()
+            or args.dataset_fingerprint != args.dataset_fingerprint.strip()
+            or any(ord(ch) < 32 or ord(ch) == 127 for ch in args.dataset_fingerprint)
+        ):
+            raise ContractViolation(
+                "dataset_fingerprint must be a non-empty string without surrounding whitespace or control characters"
+            )
+        runtime_version_tuple = RuntimeVersionTuple(
+            model_version=cfg.system1.model_id,
+            config_fingerprint=compute_config_fingerprint(cfg),
+            dataset_fingerprint=args.dataset_fingerprint,
+        )
 
     memory_cfg = MemoryConfig.from_args_env(args, effective_env)
     if args.memory_query is not None and (
@@ -713,6 +778,8 @@ def _handle_run(
         trajectory_store=trajectory_store,
         env=effective_env,
         promotion_report=loaded_report,
+        approval_record=loaded_approval,
+        runtime_version_tuple=runtime_version_tuple,
         require_promotion_gate=(cfg.shadow_mode.mode == "active"),
     )
 

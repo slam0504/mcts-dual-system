@@ -23,6 +23,7 @@ if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
 import helpers
+from mcts_engine.active_gate import RuntimeVersionTuple, compute_config_fingerprint
 from mcts_engine.calibration import CalibrationReport, evaluate_calibration
 from mcts_engine.config import EngineConfig, load_config
 from mcts_engine.engine import DecisionEngine
@@ -152,6 +153,48 @@ def _valid_calibration_report(*, ece_max: float = 0.04, human_approved: bool = T
     obs = [{"sample_id": f"s-{idx}", "predicted_probability": 0.9, "outcome_label": 1} for idx in range(9)]
     obs.append({"sample_id": "s-9", "predicted_probability": 0.9, "outcome_label": 0})
     return evaluate_calibration(obs, ece_max=ece_max, human_approved=human_approved)
+
+
+def _active_gate_inputs(
+    cfg: EngineConfig,
+    report: Optional[CalibrationReport] = None,
+    *,
+    dataset_fingerprint: str = "ds-promo-gate-v1",
+) -> tuple[Dict[str, Any], Dict[str, Any], RuntimeVersionTuple]:
+    base = (
+        _valid_calibration_report(
+            ece_max=cfg.shadow_mode.calibration_gate.ece_max,
+            human_approved=True,
+        )
+        if report is None
+        else report
+    )
+    vt = RuntimeVersionTuple(
+        model_version=cfg.system1.model_id,
+        config_fingerprint=compute_config_fingerprint(cfg),
+        dataset_fingerprint=dataset_fingerprint,
+    )
+    report_dict = base.to_dict()
+    report_dict.update(
+        {
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "abstain_rate": 0.10,
+            "abstain_count": 1,
+            "abstain_denominator": 10,
+            "post_fallback_calls": 0,
+        }
+    )
+    approval_dict = {
+        "model_version": vt.model_version,
+        "config_fingerprint": vt.config_fingerprint,
+        "dataset_fingerprint": vt.dataset_fingerprint,
+        "approved": True,
+        "approved_by": "reviewer-gate",
+        "approval_ref": "APR-GATE-001",
+    }
+    return report_dict, approval_dict, vt
 
 
 @dataclass
@@ -361,12 +404,15 @@ class DecisionEnginePromotionGateTests(unittest.TestCase):
             )
 
         good_report = _valid_calibration_report(ece_max=0.04, human_approved=True)
+        good_report_dict, good_approval, good_vt = _active_gate_inputs(cfg, good_report)
         engine = DecisionEngine(
             cfg,
             policy_gen,
             executor,
             system1_client=s1,
-            promotion_report=good_report,
+            promotion_report=good_report_dict,
+            approval_record=good_approval,
+            runtime_version_tuple=good_vt,
             require_promotion_gate=True,
         )
         self.assertEqual(engine.config.shadow_mode.mode, MODE_ACTIVE)
@@ -374,6 +420,7 @@ class DecisionEnginePromotionGateTests(unittest.TestCase):
     def test_active_engine_rejects_overflow_ece_as_contract_violation(self) -> None:
         cfg = _make_config(mode=MODE_ACTIVE, ece_max=0.04)
         policy_gen, executor, s1 = self._build_deps()
+        base_report, approval_dict, vt = _active_gate_inputs(cfg)
         cases = (
             ("10**400", 10**400),
             ("10**5000", 10**5000),
@@ -382,19 +429,19 @@ class DecisionEnginePromotionGateTests(unittest.TestCase):
         )
         for label, bad_ece in cases:
             with self.subTest(ece=label):
-                with self.assertRaises(ContractViolation):
+                report_only_bad_ece = dict(base_report, ece=bad_ece)
+                with self.assertRaises(ContractViolation) as ctx:
                     DecisionEngine(
                         cfg,
                         policy_gen,
                         executor,
                         system1_client=s1,
-                        promotion_report={
-                            "sample_count": 1,
-                            "human_approved": True,
-                            "ece": bad_ece,
-                        },
+                        promotion_report=report_only_bad_ece,
+                        approval_record=approval_dict,
+                        runtime_version_tuple=vt,
                         require_promotion_gate=True,
                     )
+                self.assertIn("report_ece_", str(ctx.exception))
 
     def test_shadow_and_l2_only_engines_allow_gate_flag_without_report(self) -> None:
         policy_gen, executor, s1 = self._build_deps()
@@ -485,9 +532,22 @@ class CliPromotionGateTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
+        active_cfg_obj = _make_config(mode=MODE_ACTIVE, ece_max=0.04)
         valid_report = _valid_calibration_report(ece_max=0.04, human_approved=True)
+        compliant_report_dict, compliant_approval_dict, compliant_vt = _active_gate_inputs(
+            active_cfg_obj,
+            valid_report,
+        )
         top_report_path = scratch / "valid_report_top.json"
-        top_report_path.write_bytes(valid_report.to_bytes())
+        top_report_path.write_text(
+            json.dumps(compliant_report_dict, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        approval_path = scratch / "valid_approval.json"
+        approval_path.write_text(
+            json.dumps(compliant_approval_dict, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
         symlink_report_path = scratch / "symlink_report.json"
         symlink_report_path.symlink_to(top_report_path)
 
@@ -515,6 +575,10 @@ class CliPromotionGateTests(unittest.TestCase):
                         server.base_url,
                         "--promotion-report",
                         str(report_path),
+                        "--approval-record",
+                        str(approval_path),
+                        "--dataset-fingerprint",
+                        compliant_vt.dataset_fingerprint,
                         "--no-save-trajectory",
                         "--repo-root",
                         str(repo_root),
@@ -556,6 +620,10 @@ class CliPromotionGateTests(unittest.TestCase):
                 server.base_url,
                 "--promotion-report",
                 str(top_report_path),
+                "--approval-record",
+                str(approval_path),
+                "--dataset-fingerprint",
+                compliant_vt.dataset_fingerprint,
                 "--no-save-trajectory",
                 "--repo-root",
                 str(repo_root),
@@ -578,7 +646,7 @@ class CliPromotionGateTests(unittest.TestCase):
                 {
                     "command": "calibrate",
                     "output_path": str(top_report_path),
-                    "report": valid_report.to_dict(),
+                    "report": compliant_report_dict,
                 },
                 indent=2,
             ),
@@ -613,6 +681,10 @@ class CliPromotionGateTests(unittest.TestCase):
                 server.base_url,
                 "--promotion-report",
                 str(wrapped_report_path),
+                "--approval-record",
+                str(approval_path),
+                "--dataset-fingerprint",
+                compliant_vt.dataset_fingerprint,
                 "--no-save-trajectory",
                 "--repo-root",
                 str(repo_root),

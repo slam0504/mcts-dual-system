@@ -18,8 +18,9 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from mcts_engine import schema_check
+from mcts_engine.active_gate import RuntimeVersionTuple, compute_config_fingerprint
 from mcts_engine.config import EngineConfig, load_config
-from mcts_engine.engine import DecisionEngine
+from mcts_engine.engine import ActionRoutedFastEvaluator, DecisionEngine
 from mcts_engine.errors import (
     ContractViolation,
     ForcedPublicMode,
@@ -106,6 +107,44 @@ def _build_bdd_config(
         },
     }
     return load_config(raw, schema_dir=SCHEMAS_DIR)
+
+
+def _active_gate_kwargs(
+    cfg: EngineConfig,
+    *,
+    dataset_fingerprint: str = "ds-bdd-scenarios-v1",
+) -> Dict[str, Any]:
+    vt = RuntimeVersionTuple(
+        model_version=cfg.system1.model_id,
+        config_fingerprint=compute_config_fingerprint(cfg),
+        dataset_fingerprint=dataset_fingerprint,
+    )
+    return {
+        "promotion_report": {
+            "schema_version": 1,
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "sample_count": 20,
+            "ece": 0.02,
+            "abstain_rate": 0.10,
+            "abstain_count": 2,
+            "abstain_denominator": 20,
+            "post_fallback_calls": 0,
+            "human_approved": True,
+            "can_promote": True,
+            "recommendation": "promote",
+        },
+        "approval_record": {
+            "model_version": vt.model_version,
+            "config_fingerprint": vt.config_fingerprint,
+            "dataset_fingerprint": vt.dataset_fingerprint,
+            "approved": True,
+            "approved_by": "test-reviewer",
+            "approval_ref": "APR-TEST-BDD-001",
+        },
+        "runtime_version_tuple": vt,
+    }
 
 
 def _snapshot_dir_files(root: Path) -> List[str]:
@@ -220,8 +259,14 @@ class _RoutedBddEvaluator:
 class _BlockingTimeoutClient:
     """KevClientProtocol double blocking on an Event to verify auto-degradation within budget."""
 
-    def __init__(self, release_event: threading.Event) -> None:
+    def __init__(
+        self,
+        release_event: threading.Event,
+        *,
+        model: str = "kev-4b",
+    ) -> None:
         self._release_event = release_event
+        self.model = model
         self._lock = threading.Lock()
         self.call_count = 0
 
@@ -265,7 +310,7 @@ class CoreBddScenarioTests(unittest.TestCase):
         )
         policy_gen = ScriptedPolicyGenerator(by_node_id={"root": candidates})
         executor = RecordingFinalExecutor()
-        client = _RoutedBddEvaluator(
+        client = ActionRoutedFastEvaluator(
             model="kev-0.8b",
             choice_probs={
                 "cand_1": 0.08,
@@ -287,6 +332,7 @@ class CoreBddScenarioTests(unittest.TestCase):
             executor,
             system1_client=client,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         result = engine.run(
             "Select compliant migration steps",
@@ -341,6 +387,7 @@ class CoreBddScenarioTests(unittest.TestCase):
             executor,
             system1_client=fake_eval,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         result = engine.run("Enforce strict compliance", tree_id="tree-s10-2")
 
@@ -393,6 +440,7 @@ class CoreBddScenarioTests(unittest.TestCase):
             executor,
             system1_client=fake_eval,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         result = engine.run("Deliver multilingual resolution", tree_id="tree-s10-3")
 
@@ -447,6 +495,7 @@ class CoreBddScenarioTests(unittest.TestCase):
             executor,
             system1_client=fake_eval,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         result = engine.run("Multi-step incremental rollout", tree_id="tree-s10-4")
 
@@ -493,7 +542,7 @@ class CoreBddScenarioTests(unittest.TestCase):
             }
         )
         executor = RecordingFinalExecutor()
-        client = _RoutedBddEvaluator(
+        client = ActionRoutedFastEvaluator(
             model="kev-4b",
             choice_probs={
                 "plan_a": 0.45,
@@ -515,6 +564,7 @@ class CoreBddScenarioTests(unittest.TestCase):
             executor,
             system1_client=client,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         result = engine.run("Optimize rollout architecture", tree_id="tree-s10-5")
 
@@ -570,6 +620,7 @@ class CoreBddScenarioTests(unittest.TestCase):
             exec_unavail,
             system1_client=failing_eval,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg_2000),
         )
         t0_unavail = time.monotonic()
         res_unavail = engine_unavail.run("verify cluster health", tree_id="tree-s10-6a")
@@ -583,7 +634,11 @@ class CoreBddScenarioTests(unittest.TestCase):
             per_round_ms=500,
         )
         release_event = threading.Event()
-        blocking_client = _BlockingTimeoutClient(release_event)
+        blocking_client = ActionRoutedFastEvaluator(
+            model=cfg_hung.system1.model_id,
+            block_event=release_event,
+            block_timeout_seconds=3.0,
+        )
         gen_hung = ScriptedPolicyGenerator(
             by_node_id={
                 "root": (
@@ -599,6 +654,7 @@ class CoreBddScenarioTests(unittest.TestCase):
             exec_hung,
             system1_client=blocking_client,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg_hung),
         )
         try:
             t0_hung = time.monotonic()
@@ -662,6 +718,7 @@ class CoreBddScenarioTests(unittest.TestCase):
             system1_client=fake_eval,
             env=env_map,
             schema_dir=SCHEMAS_DIR,
+            **_active_gate_kwargs(cfg),
         )
         result = engine.run("verify deployment target", tree_id="tree-s10-7")
         effect_seconds = time.monotonic() - state_tracker["rollback_at"]
@@ -719,7 +776,7 @@ class CoreBddScenarioTests(unittest.TestCase):
                 }
             )
             executor = RecordingFinalExecutor()
-            client = _RoutedBddEvaluator(
+            client = ActionRoutedFastEvaluator(
                 model="kev-4b",
                 choice_probs={
                     "chosen_a": 0.50,
@@ -738,6 +795,7 @@ class CoreBddScenarioTests(unittest.TestCase):
                 trajectory_store=store,
                 env=env_map,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(cfg),
             )
             result = engine.run("Persist isolated DPO trajectory", tree_id="tree-s10-8")
 
@@ -815,6 +873,7 @@ class CoreBddScenarioTests(unittest.TestCase):
                 trajectory_store=store_public,
                 env=forced_public_env,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(cfg),
             )
 
             # Case 2: Unmounted / unavailable external private directory must fail closed.
@@ -836,6 +895,7 @@ class CoreBddScenarioTests(unittest.TestCase):
                 trajectory_store=store_unmounted,
                 env=unmounted_env,
                 schema_dir=SCHEMAS_DIR,
+                **_active_gate_kwargs(cfg),
             )
 
             # AC-ASSERT: MCTS_S10_9 forced public mode and unmounted private directory fail closed with ForcedPublicMode/PrivateDirUnavailable and zero files written anywhere
