@@ -107,7 +107,7 @@ def _create_stub_memory_repos(
                 "    p.add_argument('--db', required=True)",
                 "    p.add_argument('--project', default=None)",
                 "args = parser.parse_args()",
-                f"print(json.dumps({{'ok': True, 'payload': {{'query': {{'text': args.text}}, 'constraints': [{{'id': 'R1', 'constraint': {rag_label!r}}}], 'excluded': [], 'warnings': []}}}}))",
+                f"print(json.dumps({{'role': args.cmd, 'ok': True, 'payload': {{'query': {{'text': args.text}}, 'constraints': [{{'id': 'R1', 'constraint': {rag_label!r}, 'status': 'approved', 'presentation': 'active', 'verification_state': 'verified', 'superseded_by': []}}], 'excluded': [], 'warnings': []}}}}))",
             ]
         )
         + "\n",
