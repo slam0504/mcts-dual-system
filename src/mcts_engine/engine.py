@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import copy
 import dataclasses
 import inspect
 import math
@@ -1856,6 +1857,7 @@ class DecisionEngine:
         self._last_call_counter: Optional[System1CallCounter] = None
         self._last_shadow_observations: Tuple[RoundEvaluation, ...] = ()
         self._last_shadow_errors: Tuple[str, ...] = ()
+        self._last_partial_search_tree_snapshot: Optional[Dict[str, Any]] = None
 
         if valid_cfg.shadow_mode.mode == MODE_ACTIVE:
             self._assert_active_mode_gate()
@@ -1947,6 +1949,14 @@ class DecisionEngine:
         """Return side-channel shadow diagnostic error strings from the most recent run()."""
         with self._state_lock:
             return self._last_shadow_errors
+
+    @property
+    def last_partial_search_tree_snapshot(self) -> Optional[Dict[str, Any]]:
+        """Return the partial search tree snapshot captured when the most recent run() raised."""
+        with self._state_lock:
+            if self._last_partial_search_tree_snapshot is None:
+                return None
+            return copy.deepcopy(self._last_partial_search_tree_snapshot)
 
     def _read_clock(self) -> float:
         now = float(self._clock())
@@ -2101,6 +2111,8 @@ class DecisionEngine:
         rel_trajectory_path: Optional[Union[str, Path]] = None,
     ) -> EngineResult:
         """Execute the bounded MCTS search loop and return an immutable EngineResult."""
+        with self._state_lock:
+            self._last_partial_search_tree_snapshot = None
         clean_tree_id = _require_non_blank_str(tree_id, "tree_id")
         is_real_monotonic = self._clock is time.monotonic
         start_s = self._read_clock()
@@ -2129,6 +2141,38 @@ class DecisionEngine:
             ucb1_c=float(self._config.search.ucb1_c),
             root_id=resolved_root_id,
         )
+        try:
+            return self._execute_with_tree(
+                tree=tree,
+                state_builder=state_builder,
+                is_real_monotonic=is_real_monotonic,
+                run_deadline=run_deadline,
+                policy_supports_timeout=policy_supports_timeout,
+                executor_supports_timeout=executor_supports_timeout,
+                rel_trajectory_path=rel_trajectory_path,
+            )
+        except BaseException:
+            try:
+                partial_snapshot: Optional[Dict[str, Any]] = tree.export_search_tree(
+                    schema_dir=self._schema_dir
+                )
+            except Exception:
+                partial_snapshot = None
+            with self._state_lock:
+                self._last_partial_search_tree_snapshot = partial_snapshot
+            raise
+
+    def _execute_with_tree(
+        self,
+        *,
+        tree: TreeManager,
+        state_builder: StateBuilder,
+        is_real_monotonic: bool,
+        run_deadline: float,
+        policy_supports_timeout: bool,
+        executor_supports_timeout: bool,
+        rel_trajectory_path: Optional[Union[str, Path]],
+    ) -> EngineResult:
 
         configured_mode = self._config.shadow_mode.mode
         switch = RollbackSwitch.from_config(self._config, env=self._env)
