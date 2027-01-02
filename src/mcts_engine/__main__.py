@@ -642,6 +642,8 @@ def _load_approval_record(path_value: str) -> Dict[str, Any]:
 def _handle_run(
     args: argparse.Namespace,
     effective_env: Mapping[str, str],
+    *,
+    stderr: Optional[TextIO] = None,
 ) -> Dict[str, Any]:
     guard: Optional[KevhRedlineGuard] = None
     if args.node_id is not None:
@@ -807,27 +809,48 @@ def _handle_run(
         constraints = manual_constraints
         retrieved_data = manual_retrieved_data
 
-    if guard is not None:
-        result = run_with_redline_guard(
-            guard,
-            args.node_id,
-            engine,
-            args.goal,
-            tree_id=args.tree_id,
-            domain_rules=domain_rules,
-            constraints=constraints,
-            retrieved_data=retrieved_data,
-            rel_trajectory_path=args.trajectory_rel_path,
-        )
-    else:
-        result = engine.run(
-            args.goal,
-            tree_id=args.tree_id,
-            domain_rules=domain_rules,
-            constraints=constraints,
-            retrieved_data=retrieved_data,
-            rel_trajectory_path=args.trajectory_rel_path,
-        )
+    try:
+        if guard is not None:
+            result = run_with_redline_guard(
+                guard,
+                args.node_id,
+                engine,
+                args.goal,
+                tree_id=args.tree_id,
+                domain_rules=domain_rules,
+                constraints=constraints,
+                retrieved_data=retrieved_data,
+                rel_trajectory_path=args.trajectory_rel_path,
+            )
+        else:
+            result = engine.run(
+                args.goal,
+                tree_id=args.tree_id,
+                domain_rules=domain_rules,
+                constraints=constraints,
+                retrieved_data=retrieved_data,
+                rel_trajectory_path=args.trajectory_rel_path,
+            )
+    except Exception:
+        if save_search_tree:
+            partial_snapshot = engine.last_partial_search_tree_snapshot
+            if partial_snapshot is not None:
+                assert private_root is not None and search_tree_rel is not None
+                try:
+                    overlay.atomic_write_private_json(
+                        private_root,
+                        search_tree_rel,
+                        partial_snapshot,
+                    )
+                except Exception as write_exc:
+                    diag_stream = sys.stderr if stderr is None else stderr
+                    try:
+                        diag_stream.write(
+                            f"partial_search_tree_snapshot_write_failed: {type(write_exc).__name__}\n"
+                        )
+                    except Exception:
+                        pass
+        raise
 
     written_tree_path: Optional[Path] = None
     if save_search_tree:
@@ -992,7 +1015,7 @@ def main(
 
     try:
         if args.command == "run":
-            payload = _handle_run(args, effective_env)
+            payload = _handle_run(args, effective_env, stderr=err_stream)
         elif args.command == "export":
             payload = _handle_export(args, effective_env)
         elif args.command == "calibrate":

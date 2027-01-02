@@ -1797,9 +1797,46 @@ class EngineAndCliActiveGateTests(unittest.TestCase):
         class _BoxClient:
             model = "kev-4b"
 
-            def __init__(self, **attrs: Any) -> None:
-                for key, val in attrs.items():
-                    setattr(self, key, val)
+            def __init__(
+                self,
+                *,
+                ag: Any = None,
+                val: Any = None,
+                mv: Any = None,
+                box: Any = None,
+                pop_fn: Any = None,
+                get_fn: Any = None,
+                cv: Any = None,
+                wr: Any = None,
+                it: Any = None,
+                gen: Any = None,
+                sl: Any = None,
+                cache: Any = None,
+            ) -> None:
+                if ag is not None:
+                    self.ag = ag
+                if val is not None:
+                    self.val = val
+                if mv is not None:
+                    self.mv = mv
+                if box is not None:
+                    self.box = box
+                if pop_fn is not None:
+                    self.pop_fn = pop_fn
+                if get_fn is not None:
+                    self.get_fn = get_fn
+                if cv is not None:
+                    self.cv = cv
+                if wr is not None:
+                    self.wr = wr
+                if it is not None:
+                    self.it = it
+                if gen is not None:
+                    self.gen = gen
+                if sl is not None:
+                    self.sl = sl
+                if cache is not None:
+                    self.cache = cache
 
             def system_one(
                 self,
@@ -2794,16 +2831,31 @@ class EngineAndCliActiveGateTests(unittest.TestCase):
                 hidden_slot.system_one("s", {"q": {"type": "score"}})
                 return True
 
-        for slot_name, bad_value in (
-            ("_choice_weights", _EvilDict()),
-            ("_noul_by_action", _EvilDict()),
-            ("_advance_on_primitive", _EvilDict()),
-            ("_primitive_timestamps", _EvilDict()),
-            ("_choice_calls", _EvilList()),
+        def _assign_choice_weights(c: ActionRoutedFastEvaluator, v: Any) -> None:
+            c._choice_weights = v
+
+        def _assign_noul_by_action(c: ActionRoutedFastEvaluator, v: Any) -> None:
+            c._noul_by_action = v
+
+        def _assign_advance_on_primitive(c: ActionRoutedFastEvaluator, v: Any) -> None:
+            c._advance_on_primitive = v
+
+        def _assign_primitive_timestamps(c: ActionRoutedFastEvaluator, v: Any) -> None:
+            c._primitive_timestamps = v
+
+        def _assign_choice_calls(c: ActionRoutedFastEvaluator, v: Any) -> None:
+            c._choice_calls = v
+
+        for slot_name, assign_fn, bad_value in (
+            ("_choice_weights", _assign_choice_weights, _EvilDict()),
+            ("_noul_by_action", _assign_noul_by_action, _EvilDict()),
+            ("_advance_on_primitive", _assign_advance_on_primitive, _EvilDict()),
+            ("_primitive_timestamps", _assign_primitive_timestamps, _EvilDict()),
+            ("_choice_calls", _assign_choice_calls, _EvilList()),
         ):
             with self.subTest(routed_slot=slot_name):
                 client = ActionRoutedFastEvaluator(model="kev-4b")
-                setattr(client, slot_name, bad_value)
+                assign_fn(client, bad_value)
                 with self.assertRaises(ContractViolation) as ctx_slot:
                     _make_engine(system1_client=client)
                 self.assertIn("unverified_system1_client", str(ctx_slot.exception))
