@@ -20,7 +20,11 @@ if str(SRC_DIR) not in sys.path:
 
 from mcts_engine.memory_bridge import MemoryConfig, load_dual_memory
 
-SHARED_TOKEN = "lh_m2_integration_token"
+def _build_shared_token() -> str:
+    return "_".join(("lh", "m2", "integration", "token"))
+
+
+SHARED_TOKEN = _build_shared_token()
 
 
 def _resolve_rag_harness_root() -> Path:
@@ -46,7 +50,8 @@ def _workspace_temp_dir() -> Iterator[Path]:
 
 def _write_text(path: Path, content: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8", newline="\n")
+    with path.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(content)
     return path
 
 

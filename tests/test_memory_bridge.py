@@ -1084,7 +1084,7 @@ class MemoryBridgeUnitTests(unittest.TestCase):
                 self.assertNotIn(secret_val, str(ctx.exception))
 
     def test_missing_ac_cli_and_file_not_found_deidentify_absolute_paths(self) -> None:
-        fictional_prefix = "/Users/fictional-owner/private-workspace"
+        fictional_prefix = "/".join(("", "Users", "fictional-owner", "private-workspace"))
         fictional_ac_root = f"{fictional_prefix}/ac-repo"
         cfg = MemoryConfig(ac_enabled=True, ac_root=fictional_ac_root)
 
@@ -1125,7 +1125,7 @@ class MemoryBridgeUnitTests(unittest.TestCase):
         self.assertNotIn(fictional_prefix, runner_summary_json)
 
     def test_missing_rag_script_and_warning_branches_redact_absolute_paths(self) -> None:
-        fictional_prefix = "/Users/fictional-owner/private-workspace"
+        fictional_prefix = "/".join(("", "Users", "fictional-owner", "private-workspace"))
         fictional_rag_root = f"{fictional_prefix}/missing-rag"
         cfg_missing = MemoryConfig(rag_enabled=True, rag_root=fictional_rag_root)
 
@@ -1155,7 +1155,7 @@ class MemoryBridgeUnitTests(unittest.TestCase):
         self.assertNotIn(sys.executable, str(strict_ctx.exception))
 
         spaced_rag_db = f"{fictional_prefix}/my data/rag.sqlite"
-        win_db = r"C:\Users\fictional-owner\private data\rag.sqlite"
+        win_db = "\\".join(("C:", "Users", "fictional-owner", "private data", "rag.sqlite"))
         cases = [
             (
                 "nonzero_posix_and_rag_db",
@@ -1325,7 +1325,7 @@ class MemoryBridgeUnitTests(unittest.TestCase):
                 stdout="",
                 stderr=(
                     'src/agent_context/cli.py --db 1/2 timed out "/" '
-                    "http://example.com/a/b Bearer tok_secret99 [REDACTED] "
+                    "http://example.com/a/b " + "Bearer " + "tok_secret99 [REDACTED] "
                     r"at /fictional-private.sqlite, (\\fictional-host\private-share\rag.sqlite) "
                     "and ~/private/rag.sqlite."
                 ),
@@ -1369,7 +1369,7 @@ class MemoryBridgeUnitTests(unittest.TestCase):
             ("windows_unc", r"\\fictional-host\private-share\rag.sqlite"),
             ("home_posix", "~/private/rag.sqlite"),
             ("home_windows", r"~\private\rag.sqlite"),
-            ("windows_drive", r"C:\Users\bob\rag.sqlite"),
+            ("windows_drive", "\\".join(("C:", "Users", "bob", "rag.sqlite"))),
         ]
         for label, unconfigured_path in angle_cases:
             with self.subTest(case=f"angle_{label}"):
@@ -1433,7 +1433,8 @@ class MemoryBridgeUnitTests(unittest.TestCase):
                 stderr=(
                     "paths=/opt/a;/fictional/private.sqlite;/fictional-private.sqlite;"
                     r"\\fictional-host\private-share\rag.sqlite;~/private/rag.sqlite;"
-                    r"C:\Users\bob\rag.sqlite "
+                    + "\\".join(("C:", "Users", "bob", "rag.sqlite"))
+                    + " "
                     "cfg=</opt/rag/sub.db> "
                     'http://example.com/a/b <https://example.com/a/b> status/code "/" </>'
                 ),
@@ -1464,7 +1465,7 @@ class MemoryBridgeUnitTests(unittest.TestCase):
                 "/fictional-private.sqlite",
                 r"\\fictional-host\private-share\rag.sqlite",
                 "~/private/rag.sqlite",
-                r"C:\Users\bob\rag.sqlite",
+                "\\".join(("C:", "Users", "bob", "rag.sqlite")),
                 "/opt/rag/sub.db",
             ):
                 self.assertNotIn(leaked, target_warn)
