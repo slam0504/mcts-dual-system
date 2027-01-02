@@ -49,3 +49,6 @@
 - r1 架構與追蹤檢查（`16cee5e3...`）：`PYTHONPATH=src python3 scripts/verify_arch.py --all` → exit `0`（`PASS`）；`PYTHONPATH=src python3 scripts/verify_bdd_trace.py --root .` → exit `0`（`PASS: verify_bdd_trace (0 findings)`）。
 - r1 完整 BDD 綠燈驗收（`16cee5e3...`）：`ac_trace.py --run --red-evidence ...` → exit `0`（必驗 4 案例全數通過：4 通過、0 未通過，耗時 `14m39s`）。
 - 乾淨度、遠端同步與 Trailer：`git status --porcelain --untracked-files=all` 為空；`git diff --check` exit `0`；`HEAD` 與 `origin/feat/partial-snapshot-baselines-p1` 同為 `16cee5e3d2209bf0c1d93a849606c5d5ba5b833e`；各 commit 皆附 `Refs: partial-snapshot-baselines-base-v1` 與 `Phase: partial-snapshot-baselines-p1`。
+
+## 選項 B 使用者授權佐證
+- 完整授權範圍與使用者決策紀錄見：`/Users/eason/playground/mcts-dual-system-records/partial-snapshot-baselines/baseline-fix-authorization.md`（授權修正上述 3 支既有測試檔以清除 main 基線故障，且不構成未授權刪改既有測試之硬阻塞）。
